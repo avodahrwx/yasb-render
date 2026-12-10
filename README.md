@@ -40,7 +40,8 @@ Render one case:
 python plugins/render/skills/yasb-render/scripts/render.py --yasb <YASB> --case my-case.json --out out
 ```
 
-Run a folder of cases and write `out/report.html`:
+Run a folder of cases and write `out/report.html`, which lists each problem once, says what it means and how to
+fix it, and shows it marked on a close-up, and `out/report.md`, the same without pictures:
 
 ```powershell
 python plugins/render/skills/yasb-render/scripts/run_cases.py --yasb <YASB> --cases cases --out out

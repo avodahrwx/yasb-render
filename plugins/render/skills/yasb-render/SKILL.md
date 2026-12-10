@@ -26,13 +26,17 @@ It lays out a temporary config folder and `%LOCALAPPDATA%`, installs the addons 
 a stand-in bar at the chosen screen edge, loads the widgets and opens the popup. It saves `<name>-bar.png` and
 `<name>-popup.png`, and writes `<name>.json` with any failures. Nothing of the user's is read or written.
 
-[scripts/run_cases.py](scripts/run_cases.py) runs every case in a folder and writes `report.html`, with the failed
-cases first:
+[scripts/run_cases.py](scripts/run_cases.py) runs every case in a folder and writes `report.html` and `report.md`.
+The report opens with a verdict and a table by addon, then lists each problem once under its kind, such as text too
+faint to read, with what it means, who it affects, how to fix it and the WCAG rule where there is one, the
+conditions it shows up under, and a close-up with the spot marked. `report.md` has the same without pictures, for an
+issue or a message. [scripts/report.py](scripts/report.py) writes them again from a folder of case reports:
 
 ```
 python scripts/run_cases.py --yasb <YASB repository or install folder> --cases <folder> --out <folder>
 ```
 
+`render.py` also saves `<picture>-marked.png`, with a numbered box round each finding, and a close-up of each box.
 Only cases with a failure, a note or a changed picture keep their pictures; the report lists the rest by name.
 `--keep-all` keeps every picture. Before a release, add `--save-baseline <folder>` to keep the whole run as a
 baseline. Later runs with `--baseline <folder>` flag each picture that changed, with the baseline's picture and the

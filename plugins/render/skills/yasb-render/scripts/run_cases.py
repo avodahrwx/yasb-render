@@ -1,4 +1,5 @@
-"""Runs every case in a folder through render.py, and writes report.html with the flagged cases first.
+"""Runs every case in a folder through render.py, and writes report.html and report.md: what was found, what each
+finding means, and where it happens.
 
     python run_cases.py --yasb <YASB repository or install folder> --cases <folder> --out <folder>
                         [--baseline <folder>] [--save-baseline <folder>] [--keep-all]
@@ -10,15 +11,15 @@ their name before the first "-", such as "drives" for "drives-no-lhm-light". The
 """
 
 import argparse
-import html
 import json
-import os
 import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 RENDER = Path(__file__).resolve().parent / "render.py"
+sys.path.insert(0, str(RENDER.parent))
+import report as report_writer  # noqa: E402
 
 
 def python_for(yasb: Path) -> Path:
@@ -44,61 +45,6 @@ def flagged(case: dict) -> bool:
     return bool(case.get("failures") or case.get("notes") or case.get("changed"))
 
 
-def items(entries: list[str], klass: str) -> str:
-    return f"<ul class='{klass}'>" + "".join(f"<li>{html.escape(entry)}</li>" for entry in entries) + "</ul>"
-
-
-def write_report(out: Path, results: dict[str, list[dict]], title: str = "YASB render report",
-                 baseline: Path | None = None) -> Path:
-    """report.html: each group's flagged cases with their pictures, failed ones outlined, then the rest by name."""
-    parts = [f"<!DOCTYPE html><meta charset='utf-8'><title>{html.escape(title)}</title><style>",
-             "body{font-family:Segoe UI,sans-serif;background:#808080;margin:24px}",
-             "h1,h2{color:#111}.grid{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start}",
-             ".case{background:#9a9a9a;padding:8px;border-radius:8px;max-width:1040px}",
-             ".case.failed{outline:4px solid #c42b1c}.case p{margin:4px 0;font-size:13px}",
-             ".case img{max-width:500px;display:inline-block;vertical-align:top;margin:6px 6px 0 0}",
-             "ul{margin:4px 0;font-size:13px}ul.failures{color:#600}ul.notes,ul.changed{color:#222}",
-             ".passed{font-size:13px;color:#222}</style>"]
-    total = sum(len(cases) for cases in results.values())
-    failed = sum(1 for cases in results.values() for case in cases if case["failures"])
-    changed = sum(1 for cases in results.values() for case in cases if case.get("changed"))
-    summary = f"{total - failed} of {total} cases passed"
-    if baseline:
-        summary += f", {changed} changed from the baseline"
-    parts.append(f"<h1>{html.escape(title)}: {summary}</h1>")
-    for group, cases in results.items():
-        cases = sorted(cases, key=lambda case: (not case["failures"], not flagged(case), case["name"]))
-        passed = sum(1 for case in cases if not case["failures"])
-        parts.append(f"<h2>{html.escape(group)}: {passed} of {len(cases)}</h2><div class='grid'>")
-        quiet = []
-        for case in cases:
-            if not flagged(case):
-                quiet.append(case["name"])
-                continue
-            parts.append(f"<div class='{'case failed' if case['failures'] else 'case'}'>"
-                         f"<p><b>{html.escape(case['name'])}</b></p>")
-            if case["failures"]:
-                parts.append(items(case["failures"], "failures"))
-            if case.get("notes"):
-                parts.append(items(case["notes"], "notes"))
-            for difference in case.get("changed", []):
-                parts.append(items([f"{difference['picture']} changed: {difference['change']}"], "changed"))
-                if baseline and difference["change"] != "new":
-                    before = os.path.relpath(baseline / difference["picture"], out).replace("\\", "/")
-                    parts.append(f"<img src='{html.escape(before)}' alt='before' title='before'>")
-                if difference.get("diff"):
-                    parts.append(f"<img src='{html.escape(difference['diff'])}' alt='changes' title='changes'>")
-            for picture in case.get("pictures", []):
-                parts.append(f"<img src='{html.escape(picture)}' alt='{html.escape(picture)}'>")
-            parts.append("</div>")
-        parts.append("</div>")
-        if quiet:
-            parts.append(f"<p class='passed'>Passed, nothing to look at: {html.escape(', '.join(quiet))}</p>")
-    report = out / "report.html"
-    report.write_text("\n".join(parts), encoding="utf-8")
-    return report
-
-
 def run_all(yasb: Path, cases: list[Path], out: Path, title: str = "YASB render report",
             baseline: Path | None = None, save_baseline: Path | None = None, keep_all: bool = False) -> int:
     """Runs the cases in order, printing each result, then writes the report. Returns how many failed."""
@@ -121,7 +67,7 @@ def run_all(yasb: Path, cases: list[Path], out: Path, title: str = "YASB render 
         results.setdefault(result["name"].split("-", 1)[0], []).append(result)
         mark = "FAIL" if result["failures"] else "diff" if result.get("changed") else "ok  "
         print(f"{mark} {result['name']}", flush=True)
-    report = write_report(out, results, title, baseline)
+    report = report_writer.write(out, [case for group in results.values() for case in group], title, baseline)
     failed = sum(1 for group in results.values() for case in group if case["failures"])
     print(f"\n{report}\n{failed} of {len(cases)} failed")
     return failed

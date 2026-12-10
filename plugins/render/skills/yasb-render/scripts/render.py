@@ -81,7 +81,7 @@ sys.path.insert(0, str(yasb / "src" if (yasb / "src").is_dir() else yasb))
 from PyQt6.QtCore import (  # noqa: E402
     QEventLoop, QObject, QPointF, QRect, QRectF, Qt, QTimer, QUrl, qInstallMessageHandler,
 )
-from PyQt6.QtGui import QColor, QGuiApplication, QImage, QPainter, QPalette  # noqa: E402
+from PyQt6.QtGui import QColor, QGuiApplication, QImage, QPainter, QPalette, QPen  # noqa: E402
 from PyQt6.QtNetwork import QNetworkAccessManager, QNetworkRequest  # noqa: E402
 from PyQt6.QtQml import QQmlComponent, QQmlEngine, QQmlExpression, QQmlNetworkAccessManagerFactory  # noqa: E402
 from PyQt6.QtQuick import QQuickItem, QQuickWindow  # noqa: E402
@@ -92,6 +92,23 @@ from settings import QML_IMPORT_PATH  # noqa: E402  # type: ignore
 KIND_FOLDERS = {"widget": "widgets", "theme": "themes", "layout": "layouts"}
 messages: list[str] = []
 failures: list[str] = []
+notes: list[str] = []
+# Every finding as data, for the report: its kind, severity, where it is and what it says
+found: list[dict] = []
+# Each picture's device pixel ratio, to mark findings on it
+picture_ratios: dict[str, float] = {}
+
+
+def finding(kind: str, message: str, severity: str = "failure", picture: str = "", rect: list | None = None,
+            **details: object) -> None:
+    """Records a finding. severity is "failure", "note", or "change" for a picture that changed from the baseline;
+    rect is [x, y, width, height] in the picture's window, in screen units, when the finding has a place."""
+    found.append({"kind": kind, "severity": severity, "message": message, "picture": picture, "rect": rect,
+                  **details})
+    if severity == "failure":
+        failures.append(message)
+    elif severity == "note":
+        notes.append(message)
 
 
 def install(addon_id: str, source: Path) -> Path:
@@ -295,19 +312,20 @@ def design_problems(window: QQuickWindow) -> list[dict]:
         meta = item.metaObject()
         where = item.mapToScene(QPointF(0, 0))
         spot = [round(where.x()), round(where.y())]
+        rect = spot + [round(item.width()), round(item.height())]
         if meta.indexOfProperty("truncated") >= 0 and item.property("truncated") and item.property("text"):
             if not has_tooltip(item):
-                problems.append({"kind": "cut off", "text": item.property("text"), "at": spot})
+                problems.append({"kind": "cut off", "text": item.property("text"), "at": spot, "rect": rect})
         elif meta.indexOfProperty("checkable") >= 0 and meta.indexOfProperty("pressed") >= 0 \
                 and not says_something(item.property("text")):
             # A button with only an icon says what it does on hover; a check box or switch sits by its own label,
             # so a name for screen readers is enough
             if item.property("checkable"):
                 if not attached(item, "Accessible.name") and not has_tooltip(item, 1):
-                    problems.append({"kind": "unnamed toggle", "text": type_name(item), "at": spot})
+                    problems.append({"kind": "unnamed toggle", "text": type_name(item), "at": spot, "rect": rect})
             elif not has_tooltip(item, 1):
                 problems.append({"kind": "icon button", "text": attached(item, "Accessible.name") or type_name(item),
-                                 "at": spot})
+                                 "at": spot, "rect": rect})
     return problems
 
 
@@ -406,29 +424,84 @@ def contrast_findings(window: QQuickWindow, image) -> list[dict]:
                          "color": color.name() + ("" if alpha > 0.995 else f" at {round(alpha * 100)}%"),
                          "behind": "#%02x%02x%02x" % behind[:3],
                          "large": is_large(item.property("font")), "exempt": exempt,
-                         "at": [round(place.x()), round(place.y())]})
+                         "at": [round(place.x()), round(place.y())],
+                         "rect": [round(area.left()), round(area.top()), round(area.width()), round(area.height())]})
     return findings
 
 
-def contrast_failures(where: str, findings: list[dict], theme_check: bool) -> tuple[list[str], list[str]]:
-    """The addon's failures, and notes on what a see-through theme does to them. With theme_check, the notes fail."""
-    failures, notes = [], []
-    for finding in findings:
+def contrast_report(where: str, picture: str, contrast: list[dict], theme_check: bool) -> None:
+    """Findings for text and icons below WCAG's ratio, and notes on what a see-through theme does to them. With
+    theme_check, those notes are failures."""
+    for item in contrast:
         # WCAG asks 4.5:1 of text, 3:1 of large text, and 3:1 of icons, which it counts as graphics (1.4.11)
-        needed = 3.0 if finding["large"] or finding.get("icon") else 4.5
-        if finding["exempt"]:
+        needed = 3.0 if item["large"] or item.get("icon") else 4.5
+        if item["exempt"]:
             continue
-        label = f"{where}: \"{finding['text'][:40]}\" at {finding['at']}"
-        if finding["ratio"] < needed:
-            failures.append(f"{label} has contrast {finding['ratio']}:1, needs {needed}:1 ({finding['color']} on "
-                            f"{finding['behind']})")
+        label = f"{where}: \"{item['text'][:40]}\" at {item['at']}"
+        details = {"text": item["text"], "icon": item.get("icon", False), "ratio": item["ratio"], "needed": needed,
+                   "color": item["color"], "behind": item["behind"], "window": where}
+        if item["ratio"] < needed:
+            finding("contrast", f"{label} has contrast {item['ratio']}:1, needs {needed}:1 ({item['color']} on "
+                    f"{item['behind']})", picture=picture, rect=item["rect"], **details)
             continue
-        worst = min(finding["over"], key=finding["over"].get)
-        if finding["see_through"] and finding["over"][worst] < needed:
-            note = (f"{label} drops to {finding['over'][worst]}:1 over a {worst} desktop, needs {needed}:1: the "
-                    "theme's background is see-through")
-            (failures if theme_check else notes).append(note)
-    return failures, notes
+        worst = min(item["over"], key=item["over"].get)
+        if item["see_through"] and item["over"][worst] < needed:
+            finding("see-through", f"{label} drops to {item['over'][worst]}:1 over a {worst} desktop, needs "
+                    f"{needed}:1: the theme's background is see-through",
+                    severity="failure" if theme_check else "note", picture=picture, rect=item["rect"],
+                    **dict(details, ratio=item["over"][worst], desktop=worst))
+
+
+def mark_pictures() -> None:
+    """For each picture with findings that have a place, a copy with a numbered box round each: <picture>-marked.png,
+    and a close-up of each box with what's round it: <picture>-mark<N>.png. Each finding gets its number as "mark",
+    the copy's name as "marked" and its close-up's as "closeup"."""
+    for picture in sorted({entry["picture"] for entry in found if entry["picture"] and entry["rect"]}):
+        image = QImage(str(out / picture))
+        if image.isNull():
+            continue
+        ratio = picture_ratios.get(picture, 1.0)
+        marked = picture.replace(".png", "-marked.png")
+        painter = QPainter(image)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        font = painter.font()
+        font.setPixelSize(round(11 * ratio))
+        font.setBold(True)
+        painter.setFont(font)
+        seen: dict[tuple, int] = {}
+        boxes: dict[int, QRectF] = {}
+        for entry in found:
+            if entry["picture"] != picture or not entry["rect"]:
+                continue
+            x, y, width, height = entry["rect"]
+            key = (x, y, width, height)
+            if key not in seen:
+                seen[key] = len(seen) + 1
+                box = QRectF((x - 2) * ratio, (y - 2) * ratio, (width + 4) * ratio, (height + 4) * ratio)
+                painter.setPen(QPen(QColor("#e8114d"), 2 * ratio))
+                painter.setBrush(Qt.BrushStyle.NoBrush)
+                painter.drawRect(box)
+                # The number to the left of the box, where it can't cover the box above or below; to the right, or
+                # inside, at the picture's edges
+                tag = QRectF(box.left() - 17 * ratio, box.top(), 16 * ratio, 15 * ratio)
+                if tag.left() < 0:
+                    tag.moveLeft(box.right() + ratio)
+                if tag.right() > image.width():
+                    tag.moveLeft(box.left())
+                painter.fillRect(tag, QColor("#e8114d"))
+                painter.setPen(QColor("#ffffff"))
+                painter.drawText(tag, Qt.AlignmentFlag.AlignCenter, str(seen[key]))
+                boxes[seen[key]] = box.united(tag)
+            entry["mark"] = seen[key]
+            entry["marked"] = marked
+            entry["closeup"] = picture.replace(".png", f"-mark{seen[key]}.png")
+        painter.end()
+        image.save(str(out / marked))
+        # Enough round each box to see where it is: 140 px either side and 50 above and below, within the picture
+        for number, box in boxes.items():
+            around = box.adjusted(-140 * ratio, -50 * ratio, 140 * ratio, 50 * ratio).toAlignedRect()
+            around = around.intersected(image.rect())
+            image.copy(around).save(str(out / picture.replace(".png", f"-mark{number}.png")))
 
 
 def compare(picture: str) -> dict | None:
@@ -479,7 +552,7 @@ def create(path: Path, properties: dict, settings: dict | None = None) -> QObjec
         target = made.property("settings")
         for key, value in settings.items():
             if not target.setProperty(key, value):
-                failures.append(f"{path.name} has no setting {key}")
+                finding("case", f"{path.name} has no setting {key}")
     component.completeCreate()
     if component.isError():
         sys.exit("\n".join(error.toString() for error in component.errors()))
@@ -556,6 +629,7 @@ for addon_id in case.get("widgets", []):
 wait(1500)
 bar_image = bar_window.grabWindow()
 bar_image.save(str(out / f"{name}-bar.png"))
+picture_ratios[f"{name}-bar.png"] = bar_window.devicePixelRatio()
 bar_contrast = contrast_findings(bar_window, bar_image)
 
 report: dict = {"name": name, "pictures": [f"{name}-bar.png"]}
@@ -572,7 +646,7 @@ if opened:
         popup = next((child for child in widget.findChildren(QObject)
                       if "BackdropPopup" in child.metaObject().className()), None)
         if popup is None:
-            failures.append(f"{opened} has no togglePopup() and no BackdropPopup")
+            finding("popup", f"{opened} has no togglePopup() and no BackdropPopup")
         else:
             popup.metaObject().invokeMethod(popup, "open")
     wait(int(case.get("wait", 4000)))
@@ -581,7 +655,7 @@ if opened:
         expression = QQmlExpression(engine.contextForObject(target), target, action["eval"])
         expression.evaluate()
         if expression.hasError():
-            failures.append(f"action {action['eval']}: {expression.error().toString()}")
+            finding("case", f"action {action['eval']}: {expression.error().toString()}")
     if case.get("actions"):
         wait(800)
     shown = [window for window in app.topLevelWindows()
@@ -596,27 +670,28 @@ if opened:
     if shown and not already:
         wait(500)
     if not shown:
-        failures.append(f"{opened}'s popup didn't open")
+        finding("popup", f"{opened}'s popup didn't open")
     for number, window in enumerate(shown, 1):
         picture = f"{name}-popup{'' if len(shown) == 1 else number}.png"
+        where = f"popup {number}"
         for problem in design_problems(window):
-            report.setdefault("design", []).append(problem)
+            details = {"text": problem["text"], "window": where}
             if problem["kind"] == "cut off":
-                failures.append(f"popup {number} cuts off \"{problem['text']}\" at {problem['at']} with no tooltip")
+                finding("cut-off", f"{where} cuts off \"{problem['text']}\" at {problem['at']} with no tooltip",
+                        picture=picture, rect=problem["rect"], **details)
             elif problem["kind"] == "icon button":
-                failures.append(f"popup {number} has an icon-only button \"{problem['text']}\" at {problem['at']} "
-                                "with no tooltip")
+                finding("icon-button", f"{where} has an icon-only button \"{problem['text']}\" at {problem['at']} "
+                        "with no tooltip", picture=picture, rect=problem["rect"], **details)
             else:
-                failures.append(f"popup {number} has a {problem['text']} at {problem['at']} with no text, tooltip "
-                                "or Accessible.name")
+                finding("unnamed-control", f"{where} has a {problem['text']} at {problem['at']} with no text, "
+                        "tooltip or Accessible.name", picture=picture, rect=problem["rect"], **details)
         image = window.grabWindow()
         image.save(str(out / picture))
+        picture_ratios[picture] = window.devicePixelRatio()
         report["pictures"].append(picture)
-        findings = contrast_findings(window, image)
-        report.setdefault("contrast", []).extend(dict(finding, window=f"popup {number}") for finding in findings)
-        found, noted = contrast_failures(f"popup {number}", findings, theme_check)
-        failures.extend(found)
-        report.setdefault("notes", []).extend(noted)
+        measured = contrast_findings(window, image)
+        report.setdefault("contrast", []).extend(dict(item, window=where) for item in measured)
+        contrast_report(where, picture, measured, theme_check)
         # The window is larger than the popup, with a clear margin, so the popup is where the pixels are
         visible = visible_rect(image, window.devicePixelRatio()).translated(window.geometry().topLeft())
         report.setdefault("popups", []).append({"x": visible.x(), "y": visible.y(), "width": visible.width(),
@@ -626,26 +701,24 @@ if opened:
                          "widget": [round(spot.x()), round(spot.y()), widgets[opened].width(),
                                     widgets[opened].height()]}
         if visible.isEmpty():
-            failures.append(f"popup {number} shows nothing")
+            finding("popup", f"{where} shows nothing", picture=picture)
         elif not window.screen().geometry().contains(visible):
-            failures.append(f"popup {number} at {visible.x()},{visible.y()} {visible.width()}x{visible.height()} "
-                            "leaves the screen")
+            finding("placement", f"{where} at {visible.x()},{visible.y()} {visible.width()}x{visible.height()} "
+                    "leaves the screen", picture=picture, edge=edge)
         elif visible.intersects(bar_window.geometry()):
-            failures.append(f"popup {number} covers the bar")
+            finding("placement", f"{where} covers the bar", picture=picture, edge=edge)
 
-report.setdefault("contrast", []).extend(dict(finding, window="bar") for finding in bar_contrast)
-found, noted = contrast_failures("bar", bar_contrast, theme_check)
-failures.extend(found)
-report.setdefault("notes", []).extend(noted)
+report.setdefault("contrast", []).extend(dict(item, window="bar") for item in bar_contrast)
+contrast_report("bar", f"{name}-bar.png", bar_contrast, theme_check)
 
 for check in case.get("expect", []):
     widget = widgets[check["widget"]]
     expression = QQmlExpression(engine.contextForObject(widget), widget, check["eval"])
     value, undefined = expression.evaluate()
     if expression.hasError():
-        failures.append(f"{check['eval']}: {expression.error().toString()}")
+        finding("expectation", f"{check['eval']}: {expression.error().toString()}", check=check["eval"])
     elif value != check["equals"]:
-        failures.append(f"{check['eval']} is {value!r}, not {check['equals']!r}")
+        finding("expectation", f"{check['eval']} is {value!r}, not {check['equals']!r}", check=check["eval"])
 
 addon_paths = [str(folder) for folder in folders.values()] + [QUrl.fromLocalFile(str(f)).toString()
                                                               for f in folders.values()]
@@ -654,14 +727,23 @@ if args.baseline:
         difference = compare(picture)
         if difference:
             report.setdefault("changed", []).append(difference)
+            finding("changed", f"{picture} changed from the baseline: {difference['change']}", severity="change",
+                    picture=picture, **difference)
 
 report["warnings"] = [message for message in messages if any(path in message for path in addon_paths)]
 allowed = [re.compile(pattern) for pattern in case.get("allow", [])]
-failures.extend(f"warning: {message}" for message in report["warnings"]
-                if not any(pattern.search(message) for pattern in allowed))
+for message in report["warnings"]:
+    if not any(pattern.search(message) for pattern in allowed):
+        finding("qml-warning", f"warning: {message}", warning=message)
 report["blocked"] = sorted(set(blocked))
-failures.extend(f"blocked a request to {url}" for url in report["blocked"])
+for url in report["blocked"]:
+    finding("network", f"blocked a request to {url}", url=url)
+mark_pictures()
 report["failures"] = failures
+report["notes"] = notes
+report["findings"] = found
+report["conditions"] = {"theme": theme_id, "scheme": case.get("scheme", "dark"), "edge": edge,
+                        "scale": case.get("scale", 1), "revision": revision, "accent": case.get("accent", "#0078D4")}
 (out / f"{name}.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
 
 for window in app.topLevelWindows():
