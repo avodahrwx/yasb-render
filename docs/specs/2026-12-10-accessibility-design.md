@@ -89,7 +89,7 @@ For each visible text in a popup or on the bar:
 4. Compute the WCAG 2.2 contrast ratio. Fail below 4.5:1, or below 3:1 for large text (24 px, or 18.66 px and
    bold). Disabled controls and placeholder text are reported but don't fail, as WCAG exempts inactive parts.
 
-Icon-font glyphs count as text: an icon that's hard to see is as much a problem as a word.
+Icon-font glyphs are measured too, at 3:1, since WCAG counts icons as graphics (1.4.11, non-text contrast).
 
 The report lists each failure with the text, both colors, the ratio and the place, so the author can find it in the
 picture.
@@ -224,4 +224,6 @@ Each step adds cases for our addons to release-check.py, and fixes what it finds
 5. The accent color is pinned to Windows' default, `#0078D4`, with `"accent"` to change it. Themes read Windows'
    accent, so results otherwise depended on whose PC ran them. (2026-12-10)
 6. `tests/self_test.py` renders a widget built to fail each check, so a check that stops firing is noticed.
+   (2026-12-10)
+7. Icons need 3:1, not 4.5:1: WCAG counts them as graphics. The first build held them to the text ratio.
    (2026-12-10)

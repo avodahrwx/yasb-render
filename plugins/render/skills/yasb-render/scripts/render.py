@@ -400,7 +400,8 @@ def contrast_findings(window: QQuickWindow, image) -> list[dict]:
         place = item.mapToScene(QPointF(0, 0))
         exempt = ("disabled" if not item.isEnabled()
                   else "placeholder" if "Placeholder" in meta.className() else "")
-        findings.append({"text": text if says_something(text) else "(icon)", "ratio": addon_ratio, "over": ratios,
+        icon = not says_something(text)
+        findings.append({"text": "(icon)" if icon else text, "icon": icon, "ratio": addon_ratio, "over": ratios,
                          "see_through": behind[3] < 255,
                          "color": color.name() + ("" if alpha > 0.995 else f" at {round(alpha * 100)}%"),
                          "behind": "#%02x%02x%02x" % behind[:3],
@@ -413,7 +414,8 @@ def contrast_failures(where: str, findings: list[dict], theme_check: bool) -> tu
     """The addon's failures, and notes on what a see-through theme does to them. With theme_check, the notes fail."""
     failures, notes = [], []
     for finding in findings:
-        needed = 3.0 if finding["large"] else 4.5
+        # WCAG asks 4.5:1 of text, 3:1 of large text, and 3:1 of icons, which it counts as graphics (1.4.11)
+        needed = 3.0 if finding["large"] or finding.get("icon") else 4.5
         if finding["exempt"]:
             continue
         label = f"{where}: \"{finding['text'][:40]}\" at {finding['at']}"
