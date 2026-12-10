@@ -1,6 +1,6 @@
 # Spec: usability and YASB usage checks in yasb-render
 
-Written 2026-12-10. Status: agreed 2026-12-10, not built yet. The decisions are at the end.
+Written 2026-12-10. Status: agreed 2026-12-10. Built: `--full`, checks 7, 8 and 10 (2026-12-10). The decisions are at the end.
 
 ## Why
 
@@ -93,6 +93,11 @@ window may be visible. A second click must show exactly one. Fails on a popup th
 second popup.
 
 ### 8. Removing the widget (kind `left-behind`, failure; rule 3, `Component.onDestruction`)
+
+Found while building it: YASB removes a widget with `setParentItem(None)` and `deleteLater()`, as render.py does, and
+that destroys every window the widget owns, a `BackdropPopup` without `onDestruction` included. So this check finds
+windows the widget doesn't own, such as one made with `createObject(null)` or kept in a singleton, not a missing
+`onDestruction` on its own.
 
 With the popup open, render.py destroys the widget, as YASB does on a reload, and processes events for 500 ms. No
 window but the bar may be visible, and no warning may name the addon's files. Runs after the pictures, so it doesn't

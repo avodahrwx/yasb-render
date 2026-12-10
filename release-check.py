@@ -340,7 +340,7 @@ def main() -> int:
         print(f"Comparing with the baseline {baseline.name}")
     failed = run_all(Path(args.yasb).resolve(), cases, run, "Release check", baseline=baseline,
                      save_baseline=baselines / args.save_baseline if args.save_baseline else None,
-                     keep_all=args.keep_all)
+                     keep_all=args.keep_all, full=True)
     # out/latest.html opens the newest run's report
     (out / "latest.html").write_text(
         f"<!DOCTYPE html><meta http-equiv='refresh' content='0; url=runs/{run.name}/report.html'>\n",

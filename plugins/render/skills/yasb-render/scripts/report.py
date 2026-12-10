@@ -91,6 +91,26 @@ KINDS: dict[str, dict[str, str]] = {
         "fix": "Give the control the name of the label beside it.",
         "standard": "WCAG 2.2: 4.1.2 Name, Role, Value",
     },
+    "data-in-addon": {
+        "title": "Files written into the addon's own folder",
+        "means": "The addon created or changed a file in the folder it's installed in.",
+        "affects": "Everyone who updates the addon: an update replaces that folder, and the file is lost.",
+        "fix": "Keep data in %LOCALAPPDATA%\\YASB or the config folder, with FileStore.",
+    },
+    "reopen": {
+        "title": "Clicking the widget doesn't close its popup",
+        "means": "With the popup open, a click on the widget should close it. Here the popup closed and opened again, "
+                 "or stayed open, or a second click didn't show exactly one popup.",
+        "affects": "Everyone: the popup can only be closed by clicking somewhere else.",
+        "fix": "Set the popup's anchor to the widget, so a click on the widget toggles it.",
+    },
+    "left-behind": {
+        "title": "Windows left behind when the widget is removed",
+        "means": "When the widget was removed, as YASB does on a reload or an update, a window stayed on the screen, "
+                 "or a warning was logged.",
+        "affects": "Everyone who reloads or updates the addon: the stray window stays until YASB restarts.",
+        "fix": "Create windows inside the widget so they go with it, and hide the popup in Component.onDestruction.",
+    },
     "see-through": {
         "title": "See-through theme: text can fade over some wallpapers",
         "means": "The theme lets the desktop show through the bar or popup. The text is fine on the theme's own "

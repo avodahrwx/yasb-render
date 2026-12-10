@@ -1,6 +1,9 @@
 """Renders YASB 3 addons under chosen conditions, and reports what it saw.
 
-    python render.py --yasb <YASB checkout or install folder> --case <case.json> --out <folder>
+    python render.py --yasb <YASB checkout or install folder> --case <case.json> --out <folder> [--full]
+
+--full also clicks the widget with its popup open and removes the widget after the pictures. CHECKS.md, at the top of
+the repository, lists every check.
 
 A case is a JSON file. Paths in it are relative to the case file. Every key but "name" and "addons" is optional:
 
@@ -57,6 +60,8 @@ parser.add_argument("--yasb", required=True, help="YASB's repository with its pa
 parser.add_argument("--case", required=True, help="the case file")
 parser.add_argument("--out", required=True, help="the folder for the pictures and the report")
 parser.add_argument("--baseline", help="a folder of earlier pictures to compare with, such as a release's")
+parser.add_argument("--full", action="store_true",
+                    help="after the pictures, also click the widget again and remove it, which takes longer")
 args = parser.parse_args()
 
 case_file = Path(args.case).resolve()
@@ -86,6 +91,7 @@ from PyQt6.QtGui import QColor, QGuiApplication, QImage, QPainter, QPalette, QPe
 from PyQt6.QtNetwork import QNetworkAccessManager, QNetworkRequest  # noqa: E402
 from PyQt6.QtQml import QQmlComponent, QQmlEngine, QQmlExpression, QQmlNetworkAccessManagerFactory  # noqa: E402
 from PyQt6.QtQuick import QQuickItem, QQuickWindow  # noqa: E402
+from PyQt6.QtTest import QTest  # noqa: E402
 
 from core.qml_types import register_qml_types  # noqa: E402  # type: ignore
 from settings import QML_IMPORT_PATH  # noqa: E402  # type: ignore
@@ -141,6 +147,16 @@ for target, source in case.get("files", {}).items():
     path = root / target
     path.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(base / source, path)
+
+
+def snapshot(folder: Path) -> dict[str, tuple[int, int]]:
+    """Each file in an addon's folder, with its size and the time it last changed."""
+    return {file.relative_to(folder).as_posix(): (file.stat().st_size, file.stat().st_mtime_ns)
+            for file in folder.rglob("*") if file.is_file()}
+
+
+# The addons' folders as installed, to find files the addons write into them
+installed = {addon_id: snapshot(folder) for addon_id, folder in folders.items()}
 
 
 class Fake(http.server.BaseHTTPRequestHandler):
@@ -655,6 +671,21 @@ crop = QRectF(crop.left() * bar_ratio, crop.top() * bar_ratio, crop.width() * ba
 bar_image.copy(crop).save(str(out / f"{name}-bar-crop.png"))
 bar_contrast = contrast_findings(bar_window, bar_image)
 
+def popup_windows() -> list[QQuickWindow]:
+    """The visible windows but the bar: the popups, and anything else the addons show."""
+    return [window for window in app.topLevelWindows()
+            if window.isVisible() and isinstance(window, QQuickWindow) and window is not bar_window]
+
+
+def click_widget(widget: QQuickItem) -> None:
+    """A click on the widget as a user makes one: the bar's window becomes active first, as Windows makes it on a
+    press, which is what closes a popup that isn't anchored to the widget."""
+    bar_window.requestActivate()
+    wait(300)
+    centre = widget.mapToScene(QPointF(widget.width() / 2, widget.height() / 2)).toPoint()
+    QTest.mouseClick(bar_window, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, centre)
+
+
 report: dict = {"name": name, "pictures": [f"{name}-bar.png"], "crops": {f"{name}-bar.png": f"{name}-bar-crop.png"}}
 opened = case.get("open")
 if opened:
@@ -747,6 +778,43 @@ for check in case.get("expect", []):
 
 addon_paths = [str(folder) for folder in folders.values()] + [QUrl.fromLocalFile(str(f)).toString()
                                                               for f in folders.values()]
+
+
+def names_addon(message: str) -> bool:
+    return any(path in message for path in addon_paths)
+
+
+# With --full, after the pictures: click the widget with its popup open, which should close it, and again, which
+# should open it once; then remove the widget, as YASB does when it reloads one, which should leave nothing behind
+removal_warnings: list[str] = []
+if args.full and opened and shown and not already:
+    widget = widgets[opened]
+    click_widget(widget)
+    wait(700)
+    if popup_windows():
+        finding("reopen", "clicking the widget with its popup open didn't close it: the popup closed and opened "
+                "again, or stayed open")
+    click_widget(widget)
+    wait(1500)
+    count = len(popup_windows())
+    if count != 1:
+        finding("reopen", f"clicking the widget again showed {count} popups, not 1")
+    if not popup_windows():
+        if widget.metaObject().indexOfMethod("togglePopup()") >= 0:
+            widget.metaObject().invokeMethod(widget, "togglePopup")
+            wait(1500)
+    if popup_windows():
+        before = len(messages)
+        widget.setParentItem(None)
+        widget.deleteLater()
+        wait(800)
+        left = popup_windows()
+        if left:
+            finding("left-behind", f"removing the widget left {len(left)} window{'s' if len(left) > 1 else ''} on the "
+                    "screen")
+        removal_warnings = [message for message in messages[before:] if names_addon(message)]
+        for message in removal_warnings:
+            finding("left-behind", f"removing the widget logged: {message}", warning=message)
 if args.baseline:
     for picture in report["pictures"]:
         difference = compare(picture)
@@ -755,7 +823,7 @@ if args.baseline:
             finding("changed", f"{picture} changed from the baseline: {difference['change']}", severity="change",
                     picture=picture, **difference)
 
-report["warnings"] = [message for message in messages if any(path in message for path in addon_paths)]
+report["warnings"] = [message for message in messages if names_addon(message) and message not in removal_warnings]
 allowed = [re.compile(pattern) for pattern in case.get("allow", [])]
 for message in report["warnings"]:
     if not any(pattern.search(message) for pattern in allowed):
@@ -763,6 +831,15 @@ for message in report["warnings"]:
 report["blocked"] = sorted(set(blocked))
 for url in report["blocked"]:
     finding("network", f"blocked a request to {url}", url=url)
+# Files the addons wrote into their own folders, which the next update replaces
+for addon_id, folder in folders.items():
+    now = snapshot(folder)
+    for relative in sorted(set(now) | set(installed[addon_id])):
+        if now.get(relative) != installed[addon_id].get(relative):
+            change = "deleted" if relative not in now else "created" if relative not in installed[addon_id] else "changed"
+            finding("data-in-addon", f"{addon_id} {change} {relative} in its own folder", addon=addon_id,
+                    file=relative, change=change)
+
 mark_pictures()
 report["failures"] = failures
 report["notes"] = notes

@@ -20,6 +20,9 @@ EXPECTED = [
     "icon-only button \"Refresh\"",
     "has a CheckBox at",
     "blocked a request to https://example.com/render-self-test",
+    "created notes.json in its own folder",
+    "clicking the widget with its popup open didn't close it",
+    "removing the widget left 1 window",
 ]
 NOT_EXPECTED = ["\"Readable\"", "\"Checks\""]
 
@@ -33,7 +36,7 @@ def main() -> int:
     python = venv if venv.is_file() else Path(sys.executable)
     with tempfile.TemporaryDirectory() as out:
         subprocess.run([str(python), str(RENDER), "--yasb", str(yasb), "--case", str(HERE / "fixtures" / "checks.json"),
-                        "--out", out], capture_output=True, text=True, timeout=180)
+                        "--out", out, "--full"], capture_output=True, text=True, timeout=180)
         report = Path(out) / "self-test.json"
         if not report.is_file():
             print("render.py wrote no report")

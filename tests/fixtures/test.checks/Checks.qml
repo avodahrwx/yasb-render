@@ -1,13 +1,18 @@
 import QtQuick
 import QtQuick.Controls
+import Yasb
 import Yasb.Bar
 
 // Fails each of render.py's checks on purpose: faint text, text cut off without a tooltip, an icon-only button
-// without a tooltip, a check box without a name, and a request to a real address
+// without a tooltip, a check box without a name, a request to a real address, a file written into its own folder,
+// and, with --full, a click that doesn't close its popup and a popup left on the screen when it's removed
 Item {
     id: root
 
     required property BarBase bar
+
+    // Made without a parent, so nothing removes it with the widget: --full finds it left on the screen
+    property Window popup: null
 
     function togglePopup() {
         popup.visible = !popup.visible
@@ -26,52 +31,56 @@ Item {
         const request = new XMLHttpRequest()
         request.open("GET", "https://example.com/render-self-test")
         request.send()
+        FileStore.write(Qt.resolvedUrl("notes.json"), "{}")
+        popup = popupComponent.createObject(null)
     }
 
-    Window {
-        id: popup
+    Component {
+        id: popupComponent
 
-        flags: Qt.FramelessWindowHint | Qt.Tool
-        x: 100
-        y: 100
-        width: 220
-        height: 160
-        color: "#ffffff"
+        Window {
+            flags: Qt.FramelessWindowHint | Qt.Tool
+            x: 100
+            y: 100
+            width: 220
+            height: 160
+            color: "#ffffff"
 
-        Text {
-            objectName: "faint"
-            x: 10
-            y: 10
-            text: "Faint text"
-            color: "#bbbbbb"
-        }
+            Text {
+                objectName: "faint"
+                x: 10
+                y: 10
+                text: "Faint text"
+                color: "#bbbbbb"
+            }
 
-        Text {
-            x: 10
-            y: 40
-            width: 60
-            text: "A name far too long for its space"
-            elide: Text.ElideRight
-            color: "#000000"
-        }
+            Text {
+                x: 10
+                y: 40
+                width: 60
+                text: "A name far too long for its space"
+                elide: Text.ElideRight
+                color: "#000000"
+            }
 
-        Button {
-            x: 10
-            y: 70
-            text: ""
-            Accessible.name: "Refresh"
-        }
+            Button {
+                x: 10
+                y: 70
+                text: ""
+                Accessible.name: "Refresh"
+            }
 
-        CheckBox {
-            x: 10
-            y: 115
-        }
+            CheckBox {
+                x: 10
+                y: 115
+            }
 
-        Text {
-            x: 120
-            y: 10
-            text: "Readable"
-            color: "#000000"
+            Text {
+                x: 120
+                y: 10
+                text: "Readable"
+                color: "#000000"
+            }
         }
     }
 }

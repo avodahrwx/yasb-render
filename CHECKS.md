@@ -6,8 +6,7 @@ nothing.
 Most checks run in every run. A few take about 15 seconds more per case, because they do things to the widget after
 its pictures are taken, so they run only with `--full`. Run without it while you work, and with it before a release.
 
-Checks marked *planned* are specified in [docs/specs](docs/specs) but not built yet. Until they are, `--full` doesn't
-exist either.
+Checks marked *planned* are specified in [docs/specs](docs/specs) but not built yet.
 
 ## Basic function
 
@@ -45,9 +44,9 @@ reads an addon's files; these watch what the addon does when it runs.
 | --- | --- | --- | --- |
 | Theme colors *(planned)* | A text, fill or border has the same color in two cases that differ only in theme, so it ignores the theme. Windows' accent, colors the case sets and colors listed in `fixed-colors` are exempt | Failure | Every run, for cases that have a partner in another theme |
 | Two bars *(planned)* | With `"bars": 2`, a helper or a request runs twice as often as with one bar, when one shared copy would do | Failure | Every run, for cases that set `bars` |
-| Data in the addon's folder *(planned)* | The addon writes a file into its own folder, which the next update replaces | Failure | Every run |
-| Clicking the widget again *(planned)* | Clicking the widget while its popup is open doesn't close it, or opens a second popup | Failure | `--full` |
-| Removing the widget *(planned)* | A window is left on the screen, or a warning shows, after the widget is removed with its popup open, as on a reload | Failure | `--full` |
+| Data in the addon's folder | The addon writes a file into its own folder, which the next update replaces | Failure | Every run |
+| Clicking the widget again | Clicking the widget while its popup is open doesn't close it, or opens a second popup | Failure | `--full` |
+| Removing the widget | A window is left on the screen, or a warning shows, after the widget is removed with its popup open, as YASB does on a reload. A window the widget doesn't own, such as one made with `createObject(null)` or kept in a shared singleton, is what usually stays | Failure | `--full` |
 | Work while closed *(planned)* | With the popup closed, a helper or request runs more often than every 30 seconds, or a repeating timer fires faster than every second. A case can set its own budget with `idle-budget` | Failure over the budget; the counts are always in the report | `--full` |
 | Reloading *(planned)* | Loading the addon again, as after an update, leaves a window or a second running helper, logs a warning, or breaks one of the case's `expect` checks | Failure | `--full` |
 
