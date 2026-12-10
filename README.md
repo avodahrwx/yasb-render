@@ -4,14 +4,13 @@ Renders [YASB](https://github.com/amnweb/yasb) 3 addons under the conditions the
 shows every picture: another theme, Windows light or dark mode, a bar on any edge of the screen, display scaling,
 missing requirements, and states such as warnings and unsaved changes.
 
-It has two parts:
+The `yasb-render` skill is for any YASB 3 author. It teaches an AI coding agent to write cases for an addon, fake
+whatever the addon reads from or changes, render them, and look at every picture. Its scripts work without an agent
+too.
 
-- **The `yasb-render` skill,** for any YASB 3 author. It teaches an AI coding agent to write cases for an addon,
-  fake whatever the addon reads from or changes, render them, and look at every picture. Its scripts work without an
-  agent too.
-- **The battery** for my own addons: [Prefs](https://github.com/avodahrwx/yasb-addons-prefs),
-  [Displays](https://github.com/avodahrwx/yasb-addons-displays), [Drives](https://github.com/avodahrwx/yasb-addons-drives)
-  and [Tasks](https://github.com/avodahrwx/yasb-addons-tasks). I run it before every release.
+The battery is for my own addons: [Prefs](https://github.com/avodahrwx/yasb-addons-prefs),
+[Displays](https://github.com/avodahrwx/yasb-addons-displays), [Drives](https://github.com/avodahrwx/yasb-addons-drives)
+and [Tasks](https://github.com/avodahrwx/yasb-addons-tasks). I run it before every release.
 
 ## The yasb-render skill
 
