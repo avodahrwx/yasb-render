@@ -586,6 +586,15 @@ if opened:
         wait(800)
     shown = [window for window in app.topLevelWindows()
              if window.isVisible() and isinstance(window, QQuickWindow) and window is not bar_window]
+    # A slow PC can take longer than the wait to open it: look again for up to 10 seconds before failing
+    for _ in range(40):
+        if shown:
+            break
+        wait(250)
+        shown = [window for window in app.topLevelWindows()
+                 if window.isVisible() and isinstance(window, QQuickWindow) and window is not bar_window]
+    if shown and not already:
+        wait(500)
     if not shown:
         failures.append(f"{opened}'s popup didn't open")
     for number, window in enumerate(shown, 1):
