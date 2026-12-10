@@ -1,125 +1,114 @@
 """Writes report.html and report.md from the case reports render.py wrote: what was found, what each finding means,
-and where it happens.
+and where it happens, for readers who don't write code as much as for those who do.
 
     python report.py <folder of case reports> [--title "Release check"] [--baseline <folder>]
 
-run_cases.py calls it after a run. Findings are grouped by kind, and each problem is listed once, with the
-conditions it shows up under and a picture with the spot marked. The cases themselves follow, for reference.
+run_cases.py calls it after a run. The report opens with a verdict, then each problem once, in plain words, with
+what it means, how to fix it, where it happens and a close-up with the spot marked, then every test on a line of its
+own. report.md has the same findings without pictures, for an issue or a message.
 """
 
 import argparse
 import datetime
 import html
 import json
-import os
+import re
 import sys
 from collections import defaultdict
 from pathlib import Path
 
-# Each kind of finding in plain words, in the order the report shows them: the ones that stop an addon from working
-# first, then what users of it run into, then notes
+# Each kind of finding in plain words, in the order the report shows them: what stops an addon from working first,
+# then what its users run into, then notes and changes
 KINDS: dict[str, dict[str, str]] = {
     "popup": {
-        "title": "The popup didn't open or showed nothing",
-        "means": "Clicking the widget didn't open its popup, or the popup was empty, within the case's wait and ten "
-                 "seconds more.",
-        "affects": "Everyone using the widget under these conditions.",
-        "fix": "Look at the QML warnings for the case. A popup that needs data it never got, or a missing "
-               "togglePopup(), are the usual causes. A popup that's only slow can be given a longer wait in the "
-               "case.",
+        "title": "The popup didn't open",
+        "means": "Clicking the widget didn't open its popup, or the popup was empty.",
+        "affects": "Everyone using the widget in these situations.",
+        "fix": "Check the QML warnings for the same test. A popup waiting for data it never gets is the usual cause.",
     },
     "placement": {
-        "title": "The popup is in the wrong place",
+        "title": "The popup opens in the wrong place",
         "means": "The popup went off the screen or covered the bar.",
         "affects": "Anyone whose bar is on this edge of the screen.",
-        "fix": "Place the popup beside the bar, on the side away from the screen edge: below a top bar, above a "
-               "bottom one, right of a left one, left of a right one. Keep it within the screen.",
+        "fix": "Open the popup beside the bar, on the side away from the screen's edge, and keep it on the screen.",
     },
     "network": {
-        "title": "A request went to the internet",
-        "means": "The addon asked for something from a real address. The renderer turns away every request that "
-                 "isn't to this PC, so a test never reaches a real service with fake data.",
-        "affects": "The test, which isn't testing what it should; and a user's privacy, if the request isn't one "
-                   "they expect.",
-        "fix": "Point the addon at a fake server in the case, through one of its settings, and make sure the address "
-               "arrives before the addon's first request.",
+        "title": "The addon tried to reach the internet",
+        "means": "During the test the addon asked a real web address for something. Tests turn every such request "
+                 "away, so nothing real is ever reached.",
+        "affects": "The test, which didn't test what it should. It may also mean the addon sends data users don't "
+                   "expect.",
+        "fix": "Point the addon at a stand-in server in the test, through one of its settings.",
     },
     "qml-warning": {
-        "title": "QML warnings",
-        "means": "Qt logged a warning from one of the addon's files: a binding loop, a missing property, a type "
-                 "error. YASB's log shows the same to users.",
-        "affects": "Often nobody visibly, but each one is code that doesn't do what it was written to do, and some "
-                   "show up as wrong values or slow popups.",
-        "fix": "Fix the line the warning names. A case that expects a warning, such as one about a broken file it "
-               "set up, lists it in \"allow\".",
+        "title": "Warnings in YASB's log",
+        "means": "The addon's code logged a warning: something in it doesn't work the way it was written to.",
+        "affects": "Often nobody visibly, but some warnings show up as wrong values or a slow popup, and users see "
+                   "them in YASB's log.",
+        "fix": "Fix the line each warning names. A test that expects a warning lists it as allowed.",
     },
     "expectation": {
-        "title": "A check of the case failed",
-        "means": "An expression the case expected to have a value had another, or failed.",
-        "affects": "Depends on the check: it's the case author's statement of what should be true.",
-        "fix": "Read the expression and its value. Either the addon is wrong, or the case's expectation is.",
+        "title": "A test's own check failed",
+        "means": "The test checks something specific about the addon, and it wasn't true.",
+        "affects": "Depends on the check: it's what the test's author said must be true.",
+        "fix": "Read the check and its result: either the addon or the test is wrong.",
     },
     "case": {
-        "title": "The case couldn't be set up as written",
-        "means": "A setting the case sets doesn't exist, or one of its actions failed.",
-        "affects": "The test, which ran under other conditions than intended.",
-        "fix": "Check the setting's name against the addon's settings, or the action's expression.",
+        "title": "A test couldn't be set up",
+        "means": "The test asks for a setting the addon doesn't have, or one of its steps failed.",
+        "affects": "The test, which ran in a different situation than intended.",
+        "fix": "Check the setting's name against the addon, or the step that failed.",
     },
     "contrast": {
         "title": "Text or icons too faint to read",
-        "means": "The contrast between the text or icon and what's behind it is below what WCAG asks: 4.5:1 for "
-                 "text, 3:1 for large text and for icons. The ratio runs from 1:1, invisible, to 21:1, black on "
-                 "white.",
-        "affects": "Anyone with low vision, older eyes, a dim or glossy screen, or sunlight on it; and everyone, "
+        "means": "There isn't enough difference between the text, or icon, and what's behind it. It's measured as a "
+                 "ratio from 1:1, invisible, to 21:1, black on white. Text needs at least 4.5:1; large text and "
+                 "icons need 3:1.",
+        "affects": "People with low vision or older eyes, anyone with a dim screen or sunlight on it, and everyone "
                    "at a glance.",
-        "fix": "Use the theme's text colors for words, and keep state colors (warning, error, accent) for icons, "
-               "fills and marks around them, where 3:1 is enough. A state color that's too light as text in light "
-               "mode is common. Avoid the theme's tertiary text color for anything that must be read.",
-        "standard": "WCAG 2.2, 1.4.3 Contrast (Minimum) and 1.4.11 Non-text Contrast",
+        "fix": "Use the theme's text colors for words. Keep warning, error and accent colors for icons, fills and "
+               "small marks, which need less contrast. These colors are often too light for text in light mode.",
+        "standard": "WCAG 2.2: 1.4.3 Contrast (Minimum), 1.4.11 Non-text Contrast",
     },
     "cut-off": {
-        "title": "Text cut off with no way to read the rest",
-        "means": "A name or label is cut short with \"…\", and nothing shows the whole of it.",
-        "affects": "Anyone whose names are longer than yours: other monitors, drives, languages.",
-        "fix": "Give the text room first: wrap it, widen the popup, or show something shorter, such as a number. "
-               "Where it still can't fit, add a tooltip with the whole text.",
-        "standard": "WCAG 2.2, 1.4.10 Reflow, in spirit",
+        "title": "Text cut off, with no way to read the rest",
+        "means": "A name or label ends in \"…\", and nothing shows the whole of it.",
+        "affects": "Anyone whose names are longer than the ones tested: other monitors, drives or languages.",
+        "fix": "Give the text room, or show something shorter, such as a number. Where it still doesn't fit, show "
+               "the whole text in a tooltip.",
     },
     "icon-button": {
-        "title": "Buttons with only an icon and no tooltip",
-        "means": "A button shows an icon and no words, and hovering over it says nothing.",
-        "affects": "Anyone who doesn't recognize the icon. Accessible.name helps screen readers, but a mouse user "
-                   "never sees it.",
-        "fix": "Add ToolTip.text, the same words as Accessible.name.",
-        "standard": "WCAG 2.2, 1.1.1 Non-text Content and 2.5.3 Label in Name",
+        "title": "Icon buttons that don't say what they do",
+        "means": "A button shows only an icon, and pointing at it shows no tooltip.",
+        "affects": "Anyone who doesn't recognize the icon.",
+        "fix": "Add a tooltip with the button's name.",
+        "standard": "WCAG 2.2: 1.1.1 Non-text Content",
     },
     "unnamed-control": {
         "title": "Controls a screen reader can't name",
-        "means": "A check box or switch has no text and no Accessible.name, so a screen reader announces only "
-                 "\"switch\" or \"check box\".",
-        "affects": "Anyone using a screen reader.",
-        "fix": "Set Accessible.name to the label shown beside the control.",
-        "standard": "WCAG 2.2, 4.1.2 Name, Role, Value",
+        "means": "A switch or check box has no name, so a screen reader says only \"switch\".",
+        "affects": "People who use a screen reader.",
+        "fix": "Give the control the name of the label beside it.",
+        "standard": "WCAG 2.2: 4.1.2 Name, Role, Value",
     },
     "see-through": {
-        "title": "Notes: a see-through theme loses contrast over some desktops",
-        "means": "The theme's background lets the desktop show through. The text passes against the theme's own "
-                 "color, but over a black, grey or white desktop it drops below WCAG's ratio.",
-        "affects": "Users of this theme with a desktop like that. It's the theme's to fix, not the addon's.",
-        "fix": "For theme authors: a more opaque background, or stronger text colors. Cases with \"theme-check\": "
-               "true fail on these.",
-        "standard": "WCAG 2.2, 1.4.3 Contrast (Minimum)",
+        "title": "See-through theme: text can fade over some wallpapers",
+        "means": "The theme lets the desktop show through the bar or popup. The text is fine on the theme's own "
+                 "color, but over a very dark or very light wallpaper it can get too faint.",
+        "affects": "People using this theme with such a wallpaper. This is the theme's to fix, not the addon's.",
+        "fix": "For theme authors: a less see-through background, or stronger text colors.",
     },
     "changed": {
-        "title": "Pictures that changed from the baseline",
-        "means": "The picture differs from the same case's picture in the baseline, in more than 0.05% of its "
-                 "pixels.",
-        "affects": "Nobody, if the change was meant. It catches the changes that weren't.",
-        "fix": "Look at the baseline, the changes in magenta and the new picture. Save a new baseline once the "
-               "changes are right. A picture that shows the date or time changes every day.",
+        "title": "Pictures that changed since the last release",
+        "means": "The picture looks different from the same test at the last release.",
+        "affects": "Nobody, if the change was meant. This catches changes that weren't.",
+        "fix": "Compare the pictures. Once the changes are right, save a new baseline. Pictures that show the date "
+               "or time change every day.",
     },
 }
-SEVERITY_ORDER = {"failure": 0, "note": 1, "change": 2}
+LEVELS = {"failure": ("Must fix", "must"), "note": ("Worth a look", "look"), "change": ("Changed", "changed")}
+NAME = re.compile(r"^(?P<addon>[^-]+)-(?P<situation>.+)-(?P<theme>[^-]+)-(?P<scheme>dark|light)"
+                  r"-(?P<edge>top|bottom|left|right)-(?P<scale>\d+)-r(?P<revision>\d+)$")
 
 
 def load(folder: Path) -> list[dict]:
@@ -147,193 +136,285 @@ def findings_of(case: dict) -> list[dict]:
              "message": message, "picture": "", "rect": None} for message in case.get("failures", [])]
 
 
-def subject(entry: dict) -> str:
-    """What a finding is about, in a few words, for grouping and for the table."""
+def theme_name(value: str) -> str:
+    return "YASB default" if value == "default" else value.split(".", 1)[-1].capitalize()
+
+
+def where_words(entry: dict) -> str:
+    window = entry.get("window", "")
+    return ("on the bar" if window == "bar" else "in the popup" if window == "popup 1"
+            else f"in {window}" if window else "")
+
+
+def describe(entry: dict) -> tuple[str, str]:
+    """A finding as a plain headline and a smaller technical detail."""
     kind = entry["kind"]
     text = entry.get("text", "")
-    # "in the popup", or "in popup 2" when a widget opens more than one window
-    window = entry.get("window", "")
-    where = ("on the bar" if window == "bar" else "in the popup" if window == "popup 1"
-             else f"in {window}" if window else "")
+    where = where_words(entry)
     if kind in ("contrast", "see-through"):
-        thing = "an icon" if entry.get("icon") else f"“{text[:60]}”"
-        extra = f" over a {entry['desktop']} desktop" if kind == "see-through" else ""
+        thing = "An icon" if entry.get("icon") else f"“{text[:60]}”"
         needed = f"{entry['needed']:g}"
-        return (f"{thing} {where}: {entry['ratio']}:1{extra}, needs {needed}:1 "
-                f"({entry['color']} on {entry['behind']})")
+        detail = f"Contrast {entry['ratio']}:1, needs at least {needed}:1. {entry['color']} on {entry['behind']}."
+        if kind == "see-through":
+            return f"{thing} {where} fades over a {entry['desktop']} wallpaper", detail
+        return f"{thing} {where} is too faint to read", detail
     if kind == "cut-off":
-        return f"“{text}” {where}"
+        return f"“{text}” is cut off {where}", "No tooltip shows the whole text."
     if kind == "icon-button":
-        return f"“{text}” {where}"
+        return f"The “{text}” button {where} has no tooltip", "It shows only an icon."
     if kind == "unnamed-control":
-        return f"a {text} {where}"
+        return f"A {text.lower()} {where} has no name for screen readers", "No text and no Accessible.name."
     if kind == "network":
-        return entry.get("url", entry["message"])
+        url = entry.get("url", "")
+        host = re.sub(r"^\w+://([^/]+).*$", r"\1", url)
+        return f"Tried to reach {host}", url
     if kind == "qml-warning":
-        return entry.get("warning", entry["message"]).split("/config/", 1)[-1]
+        message = entry.get("warning", entry["message"])
+        return "A warning in YASB's log", message.split("/config/", 1)[-1]
     if kind == "changed":
-        return entry.get("picture", entry["message"])
-    return entry["message"]
+        picture = entry.get("picture", "")
+        what = "The bar" if picture.endswith("-bar.png") else "The popup"
+        return f"{what} looks different", f"{entry.get('change', '')} of the picture changed."
+    return entry["message"], ""
 
 
-def conditions_text(cases: list[dict]) -> str:
-    """The conditions a problem shows up under, such as "both themes, light mode, top edge"."""
-    keys = [("theme", "theme"), ("scheme", "mode"), ("edge", "edge"), ("scale", "scale")]
+def situation_of(case: dict) -> str:
+    """What the test shows: the case's own words, or its name without the addon and the conditions."""
+    revision = case.get("conditions", {}).get("revision")
+    if case.get("situation"):
+        return case["situation"] + (", fresh start" if revision == 0 else "")
+    match = NAME.match(case["name"])
+    words = match["situation"].replace("-", " ") if match else case["name"].split("-", 1)[-1]
+    return words + (", fresh start" if revision == 0 else "")
+
+
+def conditions_words(cases: list[dict]) -> str:
+    """The situations a problem shows up in, such as "Purrlescence, light mode, top edge"."""
+    found = {key: sorted({str(case["conditions"][key]) for case in cases if key in case.get("conditions", {})})
+             for key in ("theme", "scheme", "edge", "scale")}
     parts = []
-    for key, word in keys:
-        values = sorted({str(case["conditions"][key]) for case in cases
-                         if key in case.get("conditions", {})})
-        if not values:
-            continue
-        if key == "theme":
-            values = ["YASB's default" if value == "default" else value.split(".", 1)[-1].capitalize() for value in values]
-        if key == "scale":
-            values = [f"{round(float(value) * 100)}%" for value in values]
-        if len(values) == 1:
-            parts.append(f"{values[0]} {word}")
-        else:
-            parts.append(f"{' and '.join(values)} {word}s")
+    if found["theme"]:
+        parts.append(" and ".join(theme_name(value) for value in found["theme"]))
+    if found["scheme"]:
+        parts.append(" and ".join(found["scheme"]) + " mode")
+    if found["edge"]:
+        edges = found["edge"]
+        parts.append("every bar edge" if len(edges) == 4
+                     else " and ".join(edges) + (" edges" if len(edges) > 1 else " edge"))
+    if found["scale"] and found["scale"] not in (["1"], ["1.0"]):
+        parts.append(" and ".join(f"{round(float(value) * 100)}%" for value in found["scale"]) + " scale")
     return ", ".join(parts)
 
 
 def issues(cases: list[dict]) -> dict[str, list[dict]]:
-    """For each kind, its distinct problems: { addon, subject, severity, cases, example } , most cases first."""
+    """For each kind, its distinct problems, most widespread first."""
     grouped: dict[str, dict[tuple, dict]] = defaultdict(dict)
     for case in cases:
         for entry in findings_of(case):
             kind = entry["kind"] if entry["kind"] in KINDS else "case"
-            key = (group_of(case), subject(entry))
-            issue = grouped[kind].setdefault(key, {"addon": key[0], "subject": key[1],
+            headline, detail = describe(entry)
+            key = (group_of(case), headline, detail)
+            issue = grouped[kind].setdefault(key, {"addon": key[0], "headline": headline, "detail": detail,
                                                    "severity": entry.get("severity", "failure"), "cases": [],
-                                                   "example": None, "mark": None})
-            if case not in issue["cases"]:
+                                                   "closeup": None, "full": None, "mark": None})
+            if not any(other is case for other in issue["cases"]):
                 issue["cases"].append(case)
-            if issue["example"] is None and entry.get("marked"):
-                issue["example"] = entry.get("closeup") or entry["marked"]
-                issue["full"] = entry["marked"]
+            if issue["closeup"] is None and (entry.get("closeup") or entry.get("diff")):
+                issue["closeup"] = entry.get("closeup") or entry.get("diff")
+                issue["full"] = entry.get("marked") or entry.get("diff")
                 issue["mark"] = entry.get("mark")
-            elif issue["example"] is None and entry.get("diff"):
-                issue["example"] = entry["diff"]
-    return {kind: sorted(found.values(), key=lambda issue: (issue["addon"], -len(issue["cases"]), issue["subject"]))
+    return {kind: sorted(found.values(), key=lambda issue: (issue["addon"], -len(issue["cases"]), issue["headline"]))
             for kind, found in grouped.items()}
 
 
-def relative(path: Path, out: Path) -> str:
-    return os.path.relpath(path, out).replace("\\", "/")
+# Every text color here passes WCAG's 4.5:1 against its background, and most reach 7:1
+STYLE = """
+:root{--ink:#16161a;--soft:#3d3d47;--line:#c9c9d3;--panel:#f3f3f7;--must:#a1122f;--must-bg:#fde9ec;
+--look:#6b4a00;--look-bg:#fff3d6;--changed:#4b2a99;--changed-bg:#efe8ff;--ok:#11602a;--ok-bg:#e3f4e8;--link:#0b4fb3}
+*{box-sizing:border-box}
+body{margin:0;background:#fff;color:var(--ink);font:16px/1.5 "Segoe UI",system-ui,sans-serif}
+main{max-width:1100px;margin:0 auto;padding:32px 28px 80px}
+h1{font-size:30px;margin:0}h2{font-size:23px;margin:48px 0 12px;padding-bottom:6px;border-bottom:2px solid var(--ink)}
+h3{font-size:19px;margin:0}
+a{color:var(--link)}
+.meta{color:var(--soft);margin:4px 0 20px}
+.intro{background:var(--panel);border-radius:10px;padding:14px 18px;margin:0 0 20px}
+.intro p{margin:4px 0}
+.verdict{border-radius:10px;padding:16px 20px;font-size:19px;margin:0 0 20px}
+.verdict.bad{background:var(--must-bg);color:var(--must);border:2px solid var(--must)}
+.verdict.good{background:var(--ok-bg);color:var(--ok);border:2px solid var(--ok)}
+.totals{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:0 0 8px}
+.total{border:1px solid var(--line);border-radius:10px;padding:12px 16px}
+.total b{display:block;font-size:28px;line-height:1.1}.total span{color:var(--soft)}
+table{width:100%;border-collapse:collapse}
+th{text-align:left;font-size:14px;color:var(--soft);font-weight:600;border-bottom:2px solid var(--line);padding:8px 10px}
+td{border-bottom:1px solid var(--line);padding:10px;vertical-align:top}
+.tag{display:inline-block;font-size:13px;font-weight:700;padding:2px 10px;border-radius:999px;white-space:nowrap}
+.tag.must{background:var(--must-bg);color:var(--must)}.tag.look{background:var(--look-bg);color:var(--look)}
+.tag.changed{background:var(--changed-bg);color:var(--changed)}.tag.ok{background:var(--ok-bg);color:var(--ok)}
+.kind{margin:28px 0 0}
+.kind header{display:flex;align-items:center;gap:12px;margin-bottom:8px}
+.explain{background:var(--panel);border-radius:10px;padding:12px 16px;margin:0 0 6px}
+.explain p{margin:3px 0;display:grid;grid-template-columns:130px 1fr}
+.issue{table-layout:fixed}.issue th:nth-child(1){width:90px}.issue th:nth-child(3){width:230px}
+.issue th:nth-child(4){width:320px}
+.issue .what b{display:block}.issue .what small,.small{color:var(--soft);font-size:14px}
+.issue .pic img{display:block;max-width:300px;max-height:110px;border:1px solid var(--line);border-radius:6px}
+.mark{display:inline-block;background:#c8103e;color:#fff;font-weight:700;font-size:12px;border-radius:3px;
+padding:0 5px;margin-right:4px}
+details summary{cursor:pointer;color:var(--link);font-size:14px}
+.shots{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px}
+.shots figure{margin:0}.shots img{display:block;max-height:180px;max-width:360px;border:1px solid var(--line);
+border-radius:6px}
+.shots figcaption{font-size:13px;color:var(--soft)}
+.tests td{font-size:15px}.tests td.result{width:130px}
+nav{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:15px;margin:0 0 6px}
+"""
+
+
+def picture_list(case: dict) -> list[tuple[str, str]]:
+    """The pictures to show for a test: the bar cropped to its widgets, or close-ups of what's marked on it, and the
+    popup, marked where it has findings."""
+    crops = case.get("crops", {})
+    findings = findings_of(case)
+    marked = {entry["picture"]: entry["marked"] for entry in findings if entry.get("marked")}
+    shots = []
+    for picture in case.get("pictures", []):
+        if picture.endswith("-bar.png"):
+            if picture in marked:
+                # A marked bar is the whole bar, mostly empty: its close-ups are what can be read
+                closeups = sorted({entry["closeup"] for entry in findings
+                                   if entry.get("picture") == picture and entry.get("closeup")})
+                shots += [(closeup, "The bar, marked") for closeup in closeups]
+            else:
+                shots.append((crops.get(picture, picture), "The bar"))
+        else:
+            shots.append((marked.get(picture, picture), "The popup, marked" if picture in marked else "The popup"))
+    return shots
 
 
 def write_html(out: Path, cases: list[dict], title: str, baseline: Path | None) -> Path:
-    found = issues(cases)
-    groups = sorted({group_of(case) for case in cases})
-    failed = [case for case in cases if case["failures"]]
-    when = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
     e = html.escape
-    parts = [f"""<!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><title>{e(title)}</title>
-<style>
-body{{font-family:"Segoe UI",system-ui,sans-serif;margin:0;background:#f4f4f6;color:#1b1b1f;line-height:1.45}}
-main{{max-width:1180px;margin:0 auto;padding:28px 32px 64px}}
-h1{{margin:0 0 4px;font-size:28px}}h2{{margin:40px 0 8px;font-size:21px}}h3{{margin:0 0 6px;font-size:17px}}
-.sub{{color:#555;margin:0 0 20px}}
-.verdict{{font-size:18px;padding:14px 18px;border-radius:10px;margin:16px 0 24px}}
-.verdict.ok{{background:#e3f5e8;border:1px solid #9bd3ab}}.verdict.bad{{background:#fde8eb;border:1px solid #f0a8b4}}
-table{{border-collapse:collapse;width:100%;background:#fff;border-radius:8px;overflow:hidden}}
-th,td{{text-align:left;padding:8px 12px;border-bottom:1px solid #e6e6ea;vertical-align:top;font-size:14px}}
-th{{background:#ececf1;font-weight:600}}
-.kind{{background:#fff;border-radius:12px;padding:18px 20px;margin:18px 0;border-left:6px solid #e8114d}}
-.kind.note{{border-left-color:#8a8a99}}.kind.change{{border-left-color:#7a4fd6}}
-dl.explain{{display:grid;grid-template-columns:130px 1fr;gap:4px 14px;margin:8px 0 14px;font-size:14px}}
-dl.explain dt{{font-weight:600;color:#444}}dl.explain dd{{margin:0}}
-.issue td.pic img{{max-width:340px;max-height:180px;border:1px solid #ddd;border-radius:6px}}
-.count{{white-space:nowrap;color:#444}}.mark{{display:inline-block;background:#e8114d;color:#fff;font-weight:700;
-padding:0 6px;border-radius:3px;font-size:12px;margin-right:6px}}
-details{{margin:4px 0}}summary{{cursor:pointer;color:#444;font-size:13px}}
-.cases td{{font-size:13px}}.cases img{{max-width:220px;border:1px solid #ddd;border-radius:4px;margin:2px}}
-.pass{{color:#1a7f37}}.fail{{color:#c4102f;font-weight:600}}
-nav a{{margin-right:14px;font-size:14px}}
-</style></head><body><main>
-<h1>{e(title)}</h1>
-<p class="sub">{len(cases)} cases, run {e(when)}{f", compared with the baseline {e(baseline.name)}" if baseline else ""}</p>
-"""]
-    problems = sum(len(found.get(kind, [])) for kind in KINDS if kind not in ("see-through", "changed"))
+    found = issues(cases)
+    failed = [case for case in cases if case["failures"]]
+    must = sum(len(found.get(kind, [])) for kind in KINDS if kind not in ("see-through", "changed"))
+    notes = len(found.get("see-through", []))
+    changed = len(found.get("changed", []))
+    when = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
+    parts = [f"<!DOCTYPE html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' "
+             f"content='width=device-width'><title>{e(title)}</title><style>{STYLE}</style></head><body><main>",
+             f"<h1>{e(title)}</h1><p class='meta'>{len(cases)} tests, run {e(when)}"
+             f"{', compared with the release ' + e(baseline.name) if baseline else ''}</p>"]
     if failed:
-        parts.append(f"<div class='verdict bad'><b>{len(failed)} of {len(cases)} cases failed</b>, with "
-                     f"{problems} distinct problems. Each is listed once below, with what it means and how to fix it."
-                     "</div>")
+        parts.append(f"<div class='verdict bad'><b>Not ready:</b> {len(failed)} of {len(cases)} tests found "
+                     f"problems. There are {must} different problems to fix, listed below.</div>")
     else:
-        parts.append(f"<div class='verdict ok'><b>All {len(cases)} cases passed.</b></div>")
-    # Summary by addon
-    parts.append("<h2>By addon</h2><table><tr><th>Addon</th><th>Cases</th><th>Failed</th><th>Problems</th>"
-                 "<th>Notes</th><th>Changed pictures</th></tr>")
-    for group in groups:
+        parts.append(f"<div class='verdict good'><b>Ready:</b> all {len(cases)} tests passed.</div>")
+    parts.append(
+        "<div class='intro'><p>Each test shows the addon on a bar in one situation: a theme, light or dark mode, "
+        "the edge of the screen the bar is on, and the display's scale. It opens the popup, takes pictures, and "
+        "checks what it can.</p><p><span class='tag must'>Must fix</span> stops the addon from working, or makes it "
+        "hard to use for someone. <span class='tag look'>Worth a look</span> is usually for a theme's author. "
+        "<span class='tag changed'>Changed</span> means it looks different from the last release.</p></div>")
+    parts.append("<div class='totals'>"
+                 f"<div class='total'><b>{len(cases) - len(failed)}</b><span>tests passed</span></div>"
+                 f"<div class='total'><b>{must}</b><span>problems to fix</span></div>"
+                 f"<div class='total'><b>{notes}</b><span>worth a look</span></div>"
+                 f"<div class='total'><b>{changed}</b><span>changed pictures</span></div></div>")
+    # By addon
+    parts.append("<h2>By addon</h2><table><tr><th>Addon</th><th>Tests</th><th>Passed</th><th>Problems to fix</th>"
+                 "<th>Worth a look</th></tr>")
+    for group in sorted({group_of(case) for case in cases}):
         mine = [case for case in cases if group_of(case) == group]
-        count = {kind: sum(1 for issue in found.get(kind, []) if issue["addon"] == group) for kind in KINDS}
-        problems_here = sum(value for kind, value in count.items() if kind not in ("see-through", "changed"))
-        failed_here = sum(1 for case in mine if case["failures"])
-        parts.append(f"<tr><td>{e(group)}</td><td>{len(mine)}</td>"
-                     f"<td class='{'fail' if failed_here else 'pass'}'>{failed_here}</td><td>{problems_here}</td>"
-                     f"<td>{count['see-through']}</td><td>{count['changed']}</td></tr>")
+        passed = sum(1 for case in mine if not case["failures"])
+        problems = sum(1 for kind in KINDS if kind not in ("see-through", "changed")
+                       for issue in found.get(kind, []) if issue["addon"] == group)
+        looks = sum(1 for issue in found.get("see-through", []) if issue["addon"] == group)
+        state = "ok" if passed == len(mine) else "must"
+        parts.append(f"<tr><td><b>{e(group.capitalize())}</b></td><td>{len(mine)}</td>"
+                     f"<td><span class='tag {state}'>{passed} of {len(mine)}</span></td><td>{problems}</td>"
+                     f"<td>{looks}</td></tr>")
     parts.append("</table>")
-    # Findings by kind
-    shown_kinds = [kind for kind in KINDS if found.get(kind)]
-    if shown_kinds:
-        parts.append("<h2>Findings</h2><nav>" + "".join(
-            f"<a href='#{kind}'>{e(KINDS[kind]['title'])} ({len(found[kind])})</a>" for kind in shown_kinds) + "</nav>")
-    for kind in shown_kinds:
+    # What was found
+    kinds = [kind for kind in KINDS if found.get(kind)]
+    if kinds:
+        parts.append("<h2>What was found</h2><nav>" + "".join(
+            f"<a href='#{kind}'>{e(KINDS[kind]['title'])} ({len(found[kind])})</a>" for kind in kinds) + "</nav>")
+    for kind in kinds:
         info = KINDS[kind]
-        severity = found[kind][0]["severity"]
-        klass = "kind" + (" note" if severity == "note" else " change" if severity == "change" else "")
-        parts.append(f"<section class='{klass}' id='{kind}'><h3>{e(info['title'])}</h3><dl class='explain'>"
-                     f"<dt>What it means</dt><dd>{e(info['means'])}</dd>"
-                     f"<dt>Who it affects</dt><dd>{e(info['affects'])}</dd>"
-                     f"<dt>How to fix it</dt><dd>{e(info['fix'])}</dd>"
-                     + (f"<dt>Standard</dt><dd>{e(info['standard'])}</dd>" if "standard" in info else "")
-                     + "</dl><table class='issue'><tr><th>Addon</th><th>Problem</th><th>Where it happens</th>"
-                     "<th>Example</th></tr>")
+        label, klass = LEVELS[found[kind][0]["severity"]]
+        parts.append(f"<section class='kind' id='{kind}'><header><span class='tag {klass}'>{label}</span>"
+                     f"<h3>{e(info['title'])}</h3></header><div class='explain'>"
+                     f"<p><b>What it means</b><span>{e(info['means'])}</span></p>"
+                     f"<p><b>Who it affects</b><span>{e(info['affects'])}</span></p>"
+                     f"<p><b>How to fix it</b><span>{e(info['fix'])}</span></p>"
+                     + (f"<p><b>Guideline</b><span>{e(info['standard'])}</span></p>" if "standard" in info else "")
+                     + "</div><table class='issue'><tr><th>Addon</th><th>Problem</th><th>Where</th>"
+                     "<th>Close-up</th></tr>")
         for issue in found[kind]:
-            names = [case["name"] for case in issue["cases"]]
+            count = len(issue["cases"])
+            names = ", ".join(case["name"] for case in issue["cases"])
             picture = ""
-            if issue["example"]:
-                mark = f"<span class='mark'>{issue['mark']}</span>marked " if issue["mark"] else ""
-                full = issue.get("full") or issue["example"]
-                picture = (f"<a href='{e(full)}' title='The whole picture'><img src='{e(issue['example'])}' "
-                           f"alt='{e(issue['subject'])}'></a><br><small>{mark}in {e(names[0])}</small>")
-            parts.append(f"<tr><td>{e(issue['addon'])}</td><td>{e(issue['subject'])}</td>"
-                         f"<td><span class='count'>{len(names)} case{'s' if len(names) != 1 else ''}</span>: "
-                         f"{e(conditions_text(issue['cases']))}<details><summary>Cases</summary>"
-                         f"{e(', '.join(names))}</details></td><td class='pic'>{picture}</td></tr>")
+            if issue["closeup"]:
+                mark = f"<span class='mark'>{issue['mark']}</span>" if issue["mark"] else ""
+                picture = (f"<a href='{e(issue['full'] or issue['closeup'])}' title='Open the whole picture'>"
+                           f"<img src='{e(issue['closeup'])}' alt='{e(issue['headline'])}'></a>"
+                           f"<span class='small'>{mark}marked in the picture</span>")
+            parts.append(f"<tr><td>{e(issue['addon'].capitalize())}</td>"
+                         f"<td class='what'><b>{e(issue['headline'])}</b><small>{e(issue['detail'])}</small></td>"
+                         f"<td>{count} test{'s' if count != 1 else ''}<br><span class='small'>"
+                         f"{e(conditions_words(issue['cases']))}</span>"
+                         f"<details><summary>Which tests</summary><span class='small'>{e(names)}</span></details></td>"
+                         f"<td class='pic'>{picture}</td></tr>")
         parts.append("</table></section>")
-    # Every case
-    parts.append("<h2>Every case</h2><table class='cases'><tr><th>Case</th><th>Result</th><th>Pictures kept</th></tr>")
-    for case in sorted(cases, key=lambda case: (not case["failures"], case["name"])):
-        result = (f"<span class='fail'>{len(case['failures'])} failed</span>" if case["failures"]
-                  else "<span class='pass'>passed</span>")
-        if case.get("notes"):
-            result += f", {len(case['notes'])} notes"
-        if case.get("changed"):
-            result += f", {len(case['changed'])} changed"
-        pictures = "".join(f"<a href='{e(picture)}'><img src='{e(picture)}' alt='{e(picture)}'></a>"
-                           for picture in case.get("pictures", []))
-        parts.append(f"<tr><td>{e(case['name'])}</td><td>{result}</td><td>{pictures}</td></tr>")
-    parts.append("</table></main></body></html>")
+    # Every test, one a line
+    parts.append("<h2>Every test</h2><table class='tests'><tr><th>Result</th><th>Addon</th><th>Situation</th>"
+                 "<th>Theme</th><th>Mode</th><th>Bar edge</th><th>Scale</th><th>Pictures</th></tr>")
+    for case in sorted(cases, key=lambda case: (not case["failures"], group_of(case), case["name"])):
+        conditions = case.get("conditions", {})
+        if case["failures"]:
+            result = f"<span class='tag must'>{len(case['failures'])} to fix</span>"
+        elif case.get("notes"):
+            result = "<span class='tag look'>Passed, notes</span>"
+        elif case.get("changed"):
+            result = "<span class='tag changed'>Changed</span>"
+        else:
+            result = "<span class='tag ok'>Passed</span>"
+        shots = picture_list(case)
+        pictures = ("<details><summary>Show</summary><div class='shots'>" + "".join(
+            f"<figure><a href='{e(shot)}'><img src='{e(shot)}' alt='{e(caption)}'></a>"
+            f"<figcaption>{e(caption)}</figcaption></figure>" for shot, caption in shots) + "</div></details>"
+                    if shots else "<span class='small'>Not kept</span>")
+        scale = conditions.get("scale")
+        parts.append(f"<tr><td class='result'>{result}</td><td>{e(group_of(case).capitalize())}</td>"
+                     f"<td>{e(situation_of(case))}</td>"
+                     f"<td>{e(theme_name(conditions['theme'])) if 'theme' in conditions else ''}</td>"
+                     f"<td>{e(conditions.get('scheme', ''))}</td><td>{e(conditions.get('edge', ''))}</td>"
+                     f"<td>{str(round(float(scale) * 100)) + '%' if scale is not None else ''}</td>"
+                     f"<td>{pictures}</td></tr>")
+    parts.append("</table><p class='small'>Pictures are kept only for tests that found something; the others are "
+                 "deleted to save space.</p></main></body></html>")
     path = out / "report.html"
     path.write_text("\n".join(parts), encoding="utf-8")
     return path
 
 
 def write_markdown(out: Path, cases: list[dict], title: str) -> Path:
-    """The same summary and findings, without pictures, for an issue or a message."""
+    """The verdict and findings without pictures, for an issue or a message."""
     found = issues(cases)
     failed = [case for case in cases if case["failures"]]
     lines = [f"# {title}", "",
-             f"{len(failed)} of {len(cases)} cases failed." if failed else f"All {len(cases)} cases passed.", ""]
+             (f"**Not ready:** {len(failed)} of {len(cases)} tests found problems." if failed
+              else f"**Ready:** all {len(cases)} tests passed."), ""]
     for kind in [kind for kind in KINDS if found.get(kind)]:
         info = KINDS[kind]
-        lines += [f"## {info['title']}", "", info["means"], "", f"**How to fix it:** {info['fix']}", ""]
+        label = LEVELS[found[kind][0]["severity"]][0]
+        lines += [f"## {info['title']} ({label.lower()})", "", info["means"], "", f"How to fix it: {info['fix']}", ""]
         for issue in found[kind]:
             count = len(issue["cases"])
-            lines.append(f"- **{issue['addon']}:** {issue['subject']}. {count} case{'s' if count != 1 else ''}: "
-                         f"{conditions_text(issue['cases'])}.")
+            where = conditions_words(issue["cases"])
+            lines.append(f"- {issue['addon'].capitalize()}: {issue['headline']}. {issue['detail']} "
+                         f"In {count} test{'s' if count != 1 else ''}{': ' + where if where else ''}.")
         lines.append("")
     path = out / "report.md"
     path.write_text("\n".join(lines), encoding="utf-8")

@@ -246,6 +246,26 @@ def matrices(fixtures: Path) -> dict[str, dict]:
     }
 
 
+# Each variant in plain words, for the report
+SITUATIONS = {
+    "drives": {"healthy-lhm": "Healthy drives, with LibreHardwareMonitor",
+               "healthy-no-lhm": "Healthy drives, without LibreHardwareMonitor",
+               "warning-nearly-full": "A drive warning, and one nearly full", "critical": "A drive failing",
+               "one-disk": "One drive", "five-disks": "Five drives"},
+    "displays": {"two": "Two monitors", "one": "One monitor", "two-one-off": "Two monitors, one off",
+                 "three": "Three monitors", "pending-keep": "A change waiting for Keep",
+                 "twins-reversed": "Two identical monitors, listed right one first",
+                 "with-prefs": "Two monitors, with Prefs on the bar"},
+    "prefs": {"no-supporting-addon": "No addon that offers settings", "displays": "Displays' settings",
+              "tasks": "Tasks' settings", "theme-only": "The theme's settings only",
+              "all": "Displays, Tasks and the theme", "changes-waiting": "A change waiting for Apply",
+              "broken-file": "A settings file that can't be read",
+              "broken-section": "A settings file with a broken section"},
+    "tasks": {"no-token": "No token set", "rejected-token": "A token the service rejects",
+              "ticktick": "Tasks from TickTick", "todoist": "Tasks from Todoist", "nothing-due": "Nothing due"},
+}
+
+
 def case_for(addon: str, matrix: dict, variant: str, theme: str, scheme: str, edge: str, scale: float,
              revision: int) -> dict:
     part = copy.deepcopy(matrix["variants"][variant])
@@ -258,6 +278,7 @@ def case_for(addon: str, matrix: dict, variant: str, theme: str, scheme: str, ed
     if theme != "default":
         case["addons"][theme] = str(REPOS[theme])
     tag = "default" if theme == "default" else "purr"
+    case["situation"] = SITUATIONS.get(addon, {}).get(variant, variant.replace("-", " "))
     case.update(name=f"{addon}-{variant}-{tag}-{scheme}-{edge}-{int(scale * 100)}-r{revision}", theme=theme,
                 scheme=scheme, edge=edge, scale=scale, revision=revision)
     return case

@@ -6,6 +6,7 @@ A case is a JSON file. Paths in it are relative to the case file. Every key but 
 
     {
       "name": "drives-no-lhm",                         names the pictures and the report
+      "situation": "Without LibreHardwareMonitor",     what the case shows, in plain words, for the report
       "addons": {"john.drives": "../my-drives"},       addon id: its folder; a theme or layout by its manifest type
       "widgets": ["john.drives"],                      the widgets on the bar, in order
       "theme": "default",                              "default" for YASB's own, or an installed theme's id
@@ -97,6 +98,8 @@ notes: list[str] = []
 found: list[dict] = []
 # Each picture's device pixel ratio, to mark findings on it
 picture_ratios: dict[str, float] = {}
+# Where a popup's picture shows the popup, in its window: close-ups take its whole width
+picture_content: dict[str, QRect] = {}
 
 
 def finding(kind: str, message: str, severity: str = "failure", picture: str = "", rect: list | None = None,
@@ -497,10 +500,15 @@ def mark_pictures() -> None:
             entry["closeup"] = picture.replace(".png", f"-mark{seen[key]}.png")
         painter.end()
         image.save(str(out / marked))
-        # Enough round each box to see where it is: 140 px either side and 50 above and below, within the picture
+        # Enough round each box to see where it is: in a popup, its whole width and a little above and below; on a
+        # bar, 140 px either side and 50 above and below
+        content = picture_content.get(picture)
         for number, box in boxes.items():
-            around = box.adjusted(-140 * ratio, -50 * ratio, 140 * ratio, 50 * ratio).toAlignedRect()
-            around = around.intersected(image.rect())
+            around = box.adjusted(-140 * ratio, -50 * ratio, 140 * ratio, 50 * ratio)
+            if content is not None and not content.isEmpty():
+                around = QRectF(content.left() * ratio, box.top() - 50 * ratio, content.width() * ratio,
+                                box.height() + 100 * ratio)
+            around = around.toAlignedRect().intersected(image.rect())
             image.copy(around).save(str(out / picture.replace(".png", f"-mark{number}.png")))
 
 
@@ -630,9 +638,19 @@ wait(1500)
 bar_image = bar_window.grabWindow()
 bar_image.save(str(out / f"{name}-bar.png"))
 picture_ratios[f"{name}-bar.png"] = bar_window.devicePixelRatio()
+# A bar is mostly empty: for looking at, the part with the widgets and a little either side
+widgets_area = holder.mapRectToScene(QRectF(0, 0, holder.width(), holder.height()))
+bar_ratio = bar_window.devicePixelRatio()
+if vertical:
+    crop = QRectF(0, widgets_area.top() - 120, bar_window.width(), widgets_area.height() + 240)
+else:
+    crop = QRectF(widgets_area.left() - 240, 0, widgets_area.width() + 480, bar_window.height())
+crop = QRectF(crop.left() * bar_ratio, crop.top() * bar_ratio, crop.width() * bar_ratio,
+              crop.height() * bar_ratio).toAlignedRect().intersected(bar_image.rect())
+bar_image.copy(crop).save(str(out / f"{name}-bar-crop.png"))
 bar_contrast = contrast_findings(bar_window, bar_image)
 
-report: dict = {"name": name, "pictures": [f"{name}-bar.png"]}
+report: dict = {"name": name, "pictures": [f"{name}-bar.png"], "crops": {f"{name}-bar.png": f"{name}-bar-crop.png"}}
 opened = case.get("open")
 if opened:
     widget = widgets[opened]
@@ -693,7 +711,9 @@ if opened:
         report.setdefault("contrast", []).extend(dict(item, window=where) for item in measured)
         contrast_report(where, picture, measured, theme_check)
         # The window is larger than the popup, with a clear margin, so the popup is where the pixels are
-        visible = visible_rect(image, window.devicePixelRatio()).translated(window.geometry().topLeft())
+        inside = visible_rect(image, window.devicePixelRatio())
+        picture_content[picture] = inside
+        visible = inside.translated(window.geometry().topLeft())
         report.setdefault("popups", []).append({"x": visible.x(), "y": visible.y(), "width": visible.width(),
                                                 "height": visible.height()})
         spot = widgets[opened].mapToGlobal(QPointF(0, 0))
@@ -742,6 +762,7 @@ mark_pictures()
 report["failures"] = failures
 report["notes"] = notes
 report["findings"] = found
+report["situation"] = case.get("situation", "")
 report["conditions"] = {"theme": theme_id, "scheme": case.get("scheme", "dark"), "edge": edge,
                         "scale": case.get("scale", 1), "revision": revision, "accent": case.get("accent", "#0078D4")}
 (out / f"{name}.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")

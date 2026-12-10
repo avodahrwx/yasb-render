@@ -61,9 +61,10 @@ def run_all(yasb: Path, cases: list[Path], out: Path, title: str = "YASB render 
                 if (out / picture).is_file():
                     shutil.copyfile(out / picture, save_baseline / picture)
         if not flagged(result) and not keep_all:
-            for picture in pictures:
+            for picture in pictures + list(result.get("crops", {}).values()):
                 (out / picture).unlink(missing_ok=True)
             result["pictures"] = []
+            result["crops"] = {}
         results.setdefault(result["name"].split("-", 1)[0], []).append(result)
         mark = "FAIL" if result["failures"] else "diff" if result.get("changed") else "ok  "
         print(f"{mark} {result['name']}", flush=True)
