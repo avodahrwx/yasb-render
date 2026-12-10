@@ -149,8 +149,8 @@ widget's scope and the value it should have:
 
 ## 4. Look at every picture
 
-The checks can't see contrast, clipping, overlap or a color that's wrong for the theme. Open each picture, and for
-each ask:
+The checks can't see contrast, clipping, overlap or a color that's wrong for the theme. A passing case keeps no
+pictures, so run with `--keep-all` when you review them. Open each picture, and for each ask:
 
 - Is every text readable against what's behind it, in both modes?
 - Does anything use a color the theme doesn't, such as white cards in a dark popup?

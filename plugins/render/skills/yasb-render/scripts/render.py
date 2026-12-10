@@ -562,6 +562,11 @@ def create(path: Path, properties: dict, settings: dict | None = None) -> QObjec
             if not target.setProperty(key, value):
                 finding("case", f"{path.name} has no setting {key}")
     component.completeCreate()
+    # A setting whose default is an expression, such as ({}) or [], gets it while the object completes, over the
+    # value set above; set them again, so they hold. Plain values like strings and numbers were never overwritten
+    if settings:
+        for key, value in settings.items():
+            target.setProperty(key, value)
     if component.isError():
         sys.exit("\n".join(error.toString() for error in component.errors()))
     return made
