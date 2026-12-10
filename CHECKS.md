@@ -43,11 +43,11 @@ reads an addon's files; these watch what the addon does when it runs.
 | Check | Fails when | Result | Runs |
 | --- | --- | --- | --- |
 | Theme colors *(planned)* | A text, fill or border has the same color in two cases that differ only in theme, so it ignores the theme. Windows' accent, colors the case sets and colors listed in `fixed-colors` are exempt | Failure | Every run, for cases that have a partner in another theme |
-| Two bars *(planned)* | With `"bars": 2`, a helper or a request runs twice as often as with one bar, when one shared copy would do | Failure | Every run, for cases that set `bars` |
+| Two bars | With `"bars": 2`, each bar's copy of the widget runs the same helper, when one shared copy, in a singleton, would do. Requests aren't counted yet | Failure | Every run, for cases that set `bars` |
 | Data in the addon's folder | The addon writes a file into its own folder, which the next update replaces | Failure | Every run |
 | Clicking the widget again | Clicking the widget while its popup is open doesn't close it, or opens a second popup | Failure | `--full` |
 | Removing the widget | A window is left on the screen, or a warning shows, after the widget is removed with its popup open, as YASB does on a reload. A window the widget doesn't own, such as one made with `createObject(null)` or kept in a shared singleton, is what usually stays | Failure | `--full` |
-| Work while closed *(planned)* | With the popup closed, a helper or request runs more often than every 30 seconds, or a repeating timer fires faster than every second. A case can set its own budget with `idle-budget` | Failure over the budget; the counts are always in the report | `--full` |
+| Work while closed | Over 10 seconds with the popup closed: helpers run more than once, requests go out more than once, a helper is set to repeat more often than every 30 seconds, or a timer repeats faster than every second. `idle-budget` changes those limits | Failure over the budget; the counts are always in the report | `--full` |
 | Reloading *(planned)* | Loading the addon again, as after an update, leaves a window or a second running helper, logs a warning, or breaks one of the case's `expect` checks | Failure | `--full` |
 
 ## Changes since the last release
@@ -61,3 +61,28 @@ reads an addon's files; these watch what the addon does when it runs.
 Pictures can show things no check measures: a color that's wrong for the theme, spacing that doesn't match, a
 tooltip that only repeats what the bar shows. Step 4 of the [skill](plugins/render/skills/yasb-render/SKILL.md) lists
 what to look for. A passing case keeps no pictures, so run with `--keep-all` when you look.
+
+## Quieting or skipping checks
+
+Some findings are fine for some addons. A widget that shows unread mail on the bar has to check for mail while its
+popup is closed. Put a `yasb-render.json` beside your cases to say so once for all of them:
+
+```json
+{
+  "quiet": ["idle-cost"],
+  "skip": ["network"],
+  "idle-budget": { "runs": 1, "requests": 3, "timer": 1000, "interval": 30000 }
+}
+```
+
+- `quiet` lists kinds of finding to report as notes instead of failures. They still show in the report.
+- `skip` lists kinds to leave out altogether.
+- Any other key is a default for every case in the folder, such as `idle-budget`. A case's own keys win, and a case
+  can have its own `quiet` and `skip`, which add to the folder's.
+
+`idle-budget` counts per 10 seconds: `runs` helper runs, `requests` requests, timers no faster than `timer`
+milliseconds, and helpers set to repeat no more often than every `interval` milliseconds.
+
+The kinds are the names render.py writes in each case's report: `popup`, `placement`, `network`, `qml-warning`,
+`expectation`, `case`, `contrast`, `see-through`, `cut-off`, `icon-button`, `unnamed-control`, `data-in-addon`,
+`reopen`, `left-behind`, `idle-cost`, `per-bar` and `changed`.

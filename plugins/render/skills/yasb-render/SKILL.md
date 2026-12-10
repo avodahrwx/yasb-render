@@ -149,12 +149,19 @@ It also fails on three things users run into, in every window the popup opens:
 - A check box or switch with no text and no `Accessible.name`.
 
 It fails when the addon creates or changes a file in its own folder, which an update replaces: keep data with
-FileStore in `%LOCALAPPDATA%\YASB` or the config folder.
+FileStore in `%LOCALAPPDATA%\YASB` or the config folder. With `"bars": 2` it adds a second bar with the same widgets,
+and fails when each bar's copy of the widget runs the same helper: run it once, in a `pragma Singleton`.
 
 With `--full`, which takes about twice as long, it also clicks the widget with its popup open, which must close the
-popup (set the popup's `anchor` to the widget), clicks it again, which must open exactly one, and then removes the
-widget, as YASB does on a reload, which must leave no window on the screen and log no warning. Run with `--full`
-before a release. [CHECKS.md](https://github.com/avodahrwx/yasb-render/blob/main/CHECKS.md) lists every check and which ones need `--full`.
+popup (set the popup's `anchor` to the widget), and measures 10 seconds with the popup closed: helpers that run or
+repeat, requests and fast timers over the case's `idle-budget` fail (bind them to the popup's `visible`). Then it
+clicks again, which must open exactly one popup, and removes the widget, as YASB does on a reload, which must leave
+no window on the screen and log no warning. Run with `--full`
+before a release.
+
+When a check doesn't suit the addon, such as a mail widget that has to poll while closed to show unread mail on the
+bar, put a `yasb-render.json` beside the cases with `"quiet": ["idle-cost"]`, which reports it as a note, or
+`"skip"`, or defaults such as `"idle-budget"`. Say in it why, and tell the user. [CHECKS.md](https://github.com/avodahrwx/yasb-render/blob/main/CHECKS.md) lists every check and which ones need `--full`.
 
 A tooltip counts when the item or a parent has `ToolTip.text`, or a child whose type name contains "tooltip". Add the addon's own checks with `expect`: a QML expression in the
 widget's scope and the value it should have:

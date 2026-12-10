@@ -1,6 +1,6 @@
 # Spec: usability and YASB usage checks in yasb-render
 
-Written 2026-12-10. Status: agreed 2026-12-10. Built: `--full`, checks 7, 8 and 10 (2026-12-10). The decisions are at the end.
+Written 2026-12-10. Status: agreed 2026-12-10. Built: `--full`, checks 7, 8, 9, 10 and 11, and `yasb-render.json` (2026-12-10). The decisions are at the end.
 
 ## Why
 
@@ -120,6 +120,10 @@ FileStore in `%LOCALAPPDATA%\YASB` or the config folder.
 
 ### 11. Two bars (kind `per-bar`, failure; new case key `bars`; the singleton rule)
 
+As built: QML gives a `Process` declared in a widget no QObject parent and no context render.py can follow, so the
+bars are told apart by creation order: each bar's widgets are made in turn, and a singleton's `Process` only once.
+A command with a `Process` from each bar's turn fails. Requests aren't counted per bar yet.
+
 `"bars": 2` puts a second stand-in bar on the opposite edge, with the same widgets. Over the case, a helper command
 line, or a request to the same URL, that runs twice as often as with one bar fails: data every bar shows belongs in
 a `pragma Singleton`. The release check adds one two-bar case per addon.
@@ -181,3 +185,9 @@ Agreed 2026-12-10:
 3. Quick is the default: checks 7, 8, 9 and 12 run only with `--full`, which the release check passes.
 4. Check 6 exempts Windows' accent and its shades. A third render with another accent is added only if that proves
    unreliable.
+
+## Added while building: yasb-render.json
+
+A file beside the cases, holding defaults for every case there: `skip` (kinds left out), `quiet` (kinds reported as
+notes instead of failures) and any case key, such as `idle-budget`. A case's own keys win; its own `skip` and `quiet`
+add to the folder's. For findings that are right for an addon, such as a mail widget polling while closed.

@@ -23,6 +23,9 @@ EXPECTED = [
     "created notes.json in its own folder",
     "clicking the widget with its popup open didn't close it",
     "removing the widget left 1 window",
+    "a timer repeats every 200 ms while the popup is closed",
+    "a helper runs every 2000 ms while the popup is closed",
+    "each bar runs its own copy of a helper: echo yasb-render",
 ]
 NOT_EXPECTED = ["\"Readable\"", "\"Checks\""]
 

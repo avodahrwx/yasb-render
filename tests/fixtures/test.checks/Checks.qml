@@ -5,7 +5,8 @@ import Yasb.Bar
 
 // Fails each of render.py's checks on purpose: faint text, text cut off without a tooltip, an icon-only button
 // without a tooltip, a check box without a name, a request to a real address, a file written into its own folder,
-// and, with --full, a click that doesn't close its popup and a popup left on the screen when it's removed
+// a helper each bar runs its own copy of, and, with --full, a click that doesn't close its popup, a popup left on
+// the screen when it's removed, and a timer and a helper running while the popup is closed
 Item {
     id: root
 
@@ -33,6 +34,18 @@ Item {
         request.send()
         FileStore.write(Qt.resolvedUrl("notes.json"), "{}")
         popup = popupComponent.createObject(null)
+    }
+
+    // Run while nobody looks, by each bar: --full finds both, and two bars find a copy each
+    Process {
+        command: "echo yasb-render"
+        interval: 2000
+    }
+
+    Timer {
+        interval: 200
+        repeat: true
+        running: true
     }
 
     Component {

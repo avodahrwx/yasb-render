@@ -4,5 +4,6 @@
   "widgets": ["test.checks"],
   "open": "test.checks",
   "scheme": "light",
-  "wait": 1500
+  "wait": 1500,
+  "bars": 2
 }

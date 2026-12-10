@@ -28,8 +28,15 @@ A case is a JSON file. Paths in it are relative to the case file. Every key but 
       "actions": [{"widget": "john.prefs", "eval": "setValue(entries[0], true)"}],  run after opening, before pictures
       "expect": [{"widget": "john.drives", "eval": "cards.children.length > 0", "equals": true}],
       "allow": ["can't be read"],                      warnings the case expects, as regular expressions
-      "theme-check": false                             fail on contrast a see-through theme loses over a desktop
+      "theme-check": false,                            fail on contrast a see-through theme loses over a desktop
+      "bars": 1,                                       2 adds a second bar with the same widgets, on the opposite edge
+      "idle-budget": {"runs": 1, "requests": 1, "timer": 1000, "interval": 30000},  --full: allowed while closed
+      "skip": ["idle-cost"],                           kinds of finding to leave out of this case
+      "quiet": ["per-bar"]                             kinds of finding to report as notes instead of failures
     }
+
+A yasb-render.json beside the cases holds keys every case in that folder shares, "skip" and "quiet" among them:
+    {"quiet": ["idle-cost"], "idle-budget": {"requests": 2}}
 
 Requests to anywhere but this PC (127.0.0.1, localhost) are turned away and fail the case, so an addon can't reach
 a real service with a fake token.
@@ -53,6 +60,8 @@ import shutil
 import sys
 import tempfile
 import threading
+import time
+import weakref
 from pathlib import Path
 
 parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
@@ -67,6 +76,13 @@ args = parser.parse_args()
 case_file = Path(args.case).resolve()
 case = json.loads(case_file.read_text(encoding="utf-8"))
 base = case_file.parent
+# yasb-render.json beside the cases holds what every case there shares: kinds of finding to skip, kinds to report as
+# notes only, and defaults for any case key, such as "idle-budget". A case's own keys win
+project_file = base / "yasb-render.json"
+project = json.loads(project_file.read_text(encoding="utf-8")) if project_file.is_file() else {}
+skipped_kinds = set(project.get("skip", [])) | set(case.get("skip", []))
+quiet_kinds = set(project.get("quiet", [])) | set(case.get("quiet", []))
+case = {key: value for key, value in project.items() if key not in ("skip", "quiet")} | case
 out = Path(args.out).resolve()
 out.mkdir(parents=True, exist_ok=True)
 name = case["name"]
@@ -92,9 +108,36 @@ from PyQt6.QtNetwork import QNetworkAccessManager, QNetworkRequest  # noqa: E402
 from PyQt6.QtQml import QQmlComponent, QQmlEngine, QQmlExpression, QQmlNetworkAccessManagerFactory  # noqa: E402
 from PyQt6.QtQuick import QQuickItem, QQuickWindow  # noqa: E402
 from PyQt6.QtTest import QTest  # noqa: E402
+from PyQt6 import sip  # noqa: E402
 
 from core.qml_types import register_qml_types  # noqa: E402  # type: ignore
+from core.services.process import process as process_module  # noqa: E402  # type: ignore
 from settings import QML_IMPORT_PATH  # noqa: E402  # type: ignore
+
+# Every Process the addons make, and every program they run, with when: to see what runs while nobody looks, and
+# whether each bar runs its own copy. Process runs each program through _start, on a thread of its own
+process_objects: list[weakref.ref] = []
+runs: list[tuple[float, str, int]] = []
+_process_init = process_module.Process.__init__
+_process_start = process_module._start
+
+
+def tracked_init(self, parent=None) -> None:  # type: ignore[no-untyped-def]
+    _process_init(self, parent)
+    process_objects.append(weakref.ref(self))
+
+
+def counted_start(settings, handle, line):  # type: ignore[no-untyped-def]
+    runs.append((time.monotonic(), command_text(settings["command"]), id(settings)))
+    return _process_start(settings, handle, line)
+
+
+def command_text(command: object) -> str:
+    return command if isinstance(command, str) else " ".join(str(part) for part in command)  # type: ignore[union-attr]
+
+
+process_module.Process.__init__ = tracked_init
+process_module._start = counted_start
 
 KIND_FOLDERS = {"widget": "widgets", "theme": "themes", "layout": "layouts"}
 messages: list[str] = []
@@ -112,6 +155,10 @@ def finding(kind: str, message: str, severity: str = "failure", picture: str = "
             **details: object) -> None:
     """Records a finding. severity is "failure", "note", or "change" for a picture that changed from the baseline;
     rect is [x, y, width, height] in the picture's window, in screen units, when the finding has a place."""
+    if kind in skipped_kinds:
+        return
+    if kind in quiet_kinds and severity == "failure":
+        severity = "note"
     found.append({"kind": kind, "severity": severity, "message": message, "picture": picture, "rect": rect,
                   **details})
     if severity == "failure":
@@ -203,6 +250,8 @@ app.setPalette(palette)
 register_qml_types()
 engine = QQmlEngine()
 blocked: list[str] = []
+# Every request an addon makes, with when
+requests: list[tuple[float, str]] = []
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
 
 
@@ -211,6 +260,8 @@ class LocalOnly(QNetworkAccessManager):
 
     def createRequest(self, operation, request, data=None):  # noqa: N802
         url = request.url()
+        if url.scheme() in ("http", "https", "ws", "wss"):
+            requests.append((time.monotonic(), url.toString()))
         if url.scheme() in ("http", "https", "ws", "wss") and url.host() not in LOCAL_HOSTS:
             blocked.append(url.toString())
             request = QNetworkRequest(request)
@@ -641,20 +692,39 @@ Window {
 theme_id = case.get("theme", "default")
 theme_check = bool(case.get("theme-check", False))
 theme = create(config / "DefaultTheme.qml" if theme_id == "default" else main_file(folders[theme_id], theme_id), {})
-bar_window = create(config / "StandInBar.qml", {"theme": theme, "edge": edge})
-bar = bar_window.findChild(QQuickItem, "bar")
-holder = bar_window.findChild(QQuickItem, "column" if vertical else "row")
+def make_bar(bar_edge: str) -> tuple[QQuickWindow, dict[str, QObject]]:
+    """A stand-in bar at an edge, with the case's widgets on it."""
+    window = create(config / "StandInBar.qml", {"theme": theme, "edge": bar_edge})
+    upright = bar_edge in ("left", "right")
+    holder = window.findChild(QQuickItem, "column" if upright else "row")
+    made: dict[str, QObject] = {}
+    for addon_id in case.get("widgets", []):
+        widget = create(main_file(folders[addon_id], addon_id), {"bar": window.findChild(QQuickItem, "bar")},
+                        case.get("settings", {}).get(addon_id))
+        widget.setParentItem(holder)
+        # A real bar gives each widget its full thickness, which is where a widget places its popup from
+        if upright:
+            widget.setWidth(window.property("thickness"))
+        else:
+            widget.setHeight(window.property("thickness"))
+        made[addon_id] = widget
+    return window, made
 
-widgets: dict[str, QObject] = {}
-for addon_id in case.get("widgets", []):
-    widget = create(main_file(folders[addon_id], addon_id), {"bar": bar}, case.get("settings", {}).get(addon_id))
-    widget.setParentItem(holder)
-    # A real bar gives each widget its full thickness, which is where a widget places its popup from
-    if vertical:
-        widget.setWidth(bar_window.property("thickness"))
-    else:
-        widget.setHeight(bar_window.property("thickness"))
-    widgets[addon_id] = widget
+
+bar_window, widgets = make_bar(edge)
+# Which Process objects each bar's widgets made: QML gives them no parent or context to follow, but each bar's
+# widgets are made in turn, and a singleton's Process only once, with the first
+first_bar_processes = len(process_objects)
+second_bar_processes = first_bar_processes
+holder = bar_window.findChild(QQuickItem, "column" if vertical else "row")
+bar_windows = [bar_window]
+# "bars": 2 puts a second bar, with the same widgets, on the opposite edge; only the first is pictured
+other_widgets: dict[str, QObject] = {}
+if int(case.get("bars", 1)) > 1:
+    opposite = {"top": "bottom", "bottom": "top", "left": "right", "right": "left"}[edge]
+    second_window, other_widgets = make_bar(opposite)
+    second_bar_processes = len(process_objects)
+    bar_windows.append(second_window)
 wait(1500)
 bar_image = bar_window.grabWindow()
 bar_image.save(str(out / f"{name}-bar.png"))
@@ -674,7 +744,7 @@ bar_contrast = contrast_findings(bar_window, bar_image)
 def popup_windows() -> list[QQuickWindow]:
     """The visible windows but the bar: the popups, and anything else the addons show."""
     return [window for window in app.topLevelWindows()
-            if window.isVisible() and isinstance(window, QQuickWindow) and window is not bar_window]
+            if window.isVisible() and isinstance(window, QQuickWindow) and window not in bar_windows]
 
 
 def click_widget(widget: QQuickItem) -> None:
@@ -691,7 +761,7 @@ opened = case.get("open")
 if opened:
     widget = widgets[opened]
     already = [window for window in app.topLevelWindows()
-               if window.isVisible() and isinstance(window, QQuickWindow) and window is not bar_window]
+               if window.isVisible() and isinstance(window, QQuickWindow) and window not in bar_windows]
     if already:
         report["opened_itself"] = True
     elif widget.metaObject().indexOfMethod("togglePopup()") >= 0:
@@ -713,14 +783,14 @@ if opened:
     if case.get("actions"):
         wait(800)
     shown = [window for window in app.topLevelWindows()
-             if window.isVisible() and isinstance(window, QQuickWindow) and window is not bar_window]
+             if window.isVisible() and isinstance(window, QQuickWindow) and window not in bar_windows]
     # A slow PC can take longer than the wait to open it: look again for up to 10 seconds before failing
     for _ in range(40):
         if shown:
             break
         wait(250)
         shown = [window for window in app.topLevelWindows()
-                 if window.isVisible() and isinstance(window, QQuickWindow) and window is not bar_window]
+                 if window.isVisible() and isinstance(window, QQuickWindow) and window not in bar_windows]
     if shown and not already:
         wait(500)
     if not shown:
@@ -784,6 +854,56 @@ def names_addon(message: str) -> bool:
     return any(path in message for path in addon_paths)
 
 
+def live_processes() -> list:
+    return [process for process in (ref() for ref in process_objects)
+            if process is not None and not sip.isdeleted(process)]
+
+
+def measure_idle() -> None:
+    """With the popup closed, what the addons do in 10 seconds, against the case's budget."""
+    budget = {"runs": 1, "requests": 1, "timer": 1000, "interval": 30000} | case.get("idle-budget", {})
+    start = time.monotonic()
+    wait(10000)
+    end = time.monotonic()
+    idle_runs = [command for moment, command, _ in runs if start <= moment <= end]
+    idle_requests = [url for moment, url in requests if start <= moment <= end]
+    timers = []
+    for widget in list(widgets.values()):
+        for child in widget.findChildren(QObject):
+            if (child.metaObject().className() == "QQmlTimer" and child.property("running")
+                    and child.property("repeat") and 0 < child.property("interval") < budget["timer"]):
+                timers.append(child.property("interval"))
+    polling = [process for process in live_processes()
+               if process.settings["active"] and 0 < process.settings["interval"] < budget["interval"]]
+    report["idle"] = {"runs": len(idle_runs), "requests": len(idle_requests), "timers": timers,
+                      "polling": [command_text(process.settings["command"]) for process in polling]}
+    if len(idle_runs) > budget["runs"]:
+        finding("idle-cost", f"while the popup was closed, helpers ran {len(idle_runs)} times in 10 seconds: "
+                + ", ".join(sorted(set(idle_runs)))[:300], severity="failure")
+    if len(idle_requests) > budget["requests"]:
+        finding("idle-cost", f"while the popup was closed, {len(idle_requests)} requests went out in 10 seconds")
+    for interval in timers:
+        finding("idle-cost", f"a timer repeats every {interval} ms while the popup is closed")
+    for process in polling:
+        finding("idle-cost", f"a helper runs every {process.settings['interval']} ms while the popup is closed: "
+                f"{command_text(process.settings['command'])[:200]}")
+
+
+# With two bars: a helper each bar runs a copy of, which one shared copy would do
+if other_widgets:
+    ran = {settings_id for _, _, settings_id in runs}
+    bars_of: dict[str, set[str]] = {}
+    for number, ref in enumerate(process_objects[:second_bar_processes]):
+        process = ref()
+        if process is None or sip.isdeleted(process):
+            continue
+        command = command_text(process.settings["command"])
+        if command and (id(process.settings) in ran or (process.settings["active"] and process.settings["interval"])):
+            bars_of.setdefault(command, set()).add("1" if number < first_bar_processes else "2")
+    for command, owners in sorted(bars_of.items()):
+        if {"1", "2"} <= owners:
+            finding("per-bar", f"each bar runs its own copy of a helper: {command[:200]}", command=command)
+
 # With --full, after the pictures: click the widget with its popup open, which should close it, and again, which
 # should open it once; then remove the widget, as YASB does when it reloads one, which should leave nothing behind
 removal_warnings: list[str] = []
@@ -794,6 +914,11 @@ if args.full and opened and shown and not already:
     if popup_windows():
         finding("reopen", "clicking the widget with its popup open didn't close it: the popup closed and opened "
                 "again, or stayed open")
+        if widget.metaObject().indexOfMethod("togglePopup()") >= 0:
+            widget.metaObject().invokeMethod(widget, "togglePopup")
+            wait(700)
+    if not popup_windows():
+        measure_idle()
     click_widget(widget)
     wait(1500)
     count = len(popup_windows())

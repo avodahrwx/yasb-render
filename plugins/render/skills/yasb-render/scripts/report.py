@@ -111,6 +111,23 @@ KINDS: dict[str, dict[str, str]] = {
         "affects": "Everyone who reloads or updates the addon: the stray window stays until YASB restarts.",
         "fix": "Create windows inside the widget so they go with it, and hide the popup in Component.onDestruction.",
     },
+    "idle-cost": {
+        "title": "Work done while the popup is closed",
+        "means": "With the popup closed, the addon kept running helpers, sending requests or firing a fast timer, "
+                 "more often than the test allows: by default a helper or request every 30 seconds, and timers no "
+                 "faster than once a second.",
+        "affects": "Everyone running the addon: it uses the CPU, battery and network while nobody looks at it.",
+        "fix": "Bind each helper's active, and each timer's running, to the popup's visible. Where the bar itself "
+               "shows live data, such as an unread count, set the test's idle-budget to what it needs, or quiet "
+               "this kind in yasb-render.json.",
+    },
+    "per-bar": {
+        "title": "Each bar runs its own copy of a helper",
+        "means": "With the widget on two bars, each bar's copy of the widget ran the same helper.",
+        "affects": "Anyone with more than one bar or monitor: the work is done once per bar.",
+        "fix": "Run the helper once, in a pragma Singleton every bar's widget reads from, as YASB's guide for "
+               "writing widgets shows.",
+    },
     "see-through": {
         "title": "See-through theme: text can fade over some wallpapers",
         "means": "The theme lets the desktop show through the bar or popup. The text is fine on the theme's own "
@@ -292,6 +309,17 @@ nav{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:15px;margin:0 0 6px}
 """
 
 
+def idle_words(case: dict) -> str:
+    """What a test measured with the popup closed, such as "2 runs, no requests in 10 s"."""
+    idle = case.get("idle")
+    if not idle:
+        return ""
+    runs, requests = idle.get("runs", 0), idle.get("requests", 0)
+    words = [f"{runs} run{'s' if runs != 1 else ''}" if runs else "no runs",
+             f"{requests} request{'s' if requests != 1 else ''}" if requests else "no requests"]
+    return ", ".join(words) + " in 10 s"
+
+
 def picture_list(case: dict) -> list[tuple[str, str]]:
     """The pictures to show for a test: the bar cropped to its widgets, or close-ups of what's marked on it, and the
     popup, marked where it has findings."""
@@ -388,8 +416,10 @@ def write_html(out: Path, cases: list[dict], title: str, baseline: Path | None) 
                          f"<td class='pic'>{picture}</td></tr>")
         parts.append("</table></section>")
     # Every test, one a line
+    show_idle = any("idle" in case for case in cases)
     parts.append("<h2>Every test</h2><table class='tests'><tr><th>Result</th><th>Addon</th><th>Situation</th>"
-                 "<th>Theme</th><th>Mode</th><th>Bar edge</th><th>Scale</th><th>Pictures</th></tr>")
+                 "<th>Theme</th><th>Mode</th><th>Bar edge</th><th>Scale</th>"
+                 + ("<th>While closed</th>" if show_idle else "") + "<th>Pictures</th></tr>")
     for case in sorted(cases, key=lambda case: (not case["failures"], group_of(case), case["name"])):
         conditions = case.get("conditions", {})
         if case["failures"]:
@@ -411,7 +441,8 @@ def write_html(out: Path, cases: list[dict], title: str, baseline: Path | None) 
                      f"<td>{e(theme_name(conditions['theme'])) if 'theme' in conditions else ''}</td>"
                      f"<td>{e(conditions.get('scheme', ''))}</td><td>{e(conditions.get('edge', ''))}</td>"
                      f"<td>{str(round(float(scale) * 100)) + '%' if scale is not None else ''}</td>"
-                     f"<td>{pictures}</td></tr>")
+                     + (f"<td class='small'>{e(idle_words(case))}</td>" if show_idle else "")
+                     + f"<td>{pictures}</td></tr>")
     parts.append("</table><p class='small'>Pictures are kept only for tests that found something; the others are "
                  "deleted to save space.</p></main></body></html>")
     path = out / "report.html"
