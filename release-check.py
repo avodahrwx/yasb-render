@@ -47,9 +47,10 @@ from run_cases import run_all  # noqa: E402
 
 # Fixtures. Written into the run's folder, since some hold times relative to now
 
-def monitor(number: int, name: str, active: bool, main: bool, width: int = 2560, height: int = 1440) -> dict:
-    """A made-up monitor in displays.ps1's list format."""
-    return {
+def monitor(number: int, name: str, active: bool, main: bool, width: int = 2560, height: int = 1440,
+            x: int = 0) -> dict:
+    """A made-up monitor in displays.ps1's list format, its left edge at x on the desktop while it's on."""
+    entry = {
         "id": f"CTS{number:04d}-FAKE{number:04d}", "name": name, "connection": "DisplayPort", "active": active,
         "main": main, "hmonitor": 1000 + number if active else 0,
         "mode": {"width": width, "height": height, "hz": 60, "rate": 60} if active else None,
@@ -58,16 +59,21 @@ def monitor(number: int, name: str, active: bool, main: bool, width: int = 2560,
                   {"width": 1920, "height": 1080, "rates": [120, 60]}],
         "native": {"width": width, "height": height},
     }
+    if active:
+        entry["position"] = {"x": x, "y": 0}
+    return entry
 
 
 def displays_state(kind: str) -> dict:
     a, b, c = "Contoso 27Q", "Fabrikam UltraWide", "Northwind 24"
     states = {
         "one": ("single", [monitor(1, a, True, True)]),
-        "two": ("extend", [monitor(1, a, True, True), monitor(2, b, True, False, 3440, 1440)]),
+        "two": ("extend", [monitor(1, a, True, True), monitor(2, b, True, False, 3440, 1440, x=2560)]),
         "two-one-off": ("single", [monitor(1, a, True, True), monitor(2, b, False, False, 3440, 1440)]),
-        "three": ("extend", [monitor(1, a, True, True), monitor(2, b, True, False, 3440, 1440),
-                             monitor(3, c, True, False, 1920, 1080)]),
+        "three": ("extend", [monitor(1, a, True, True), monitor(2, b, True, False, 3440, 1440, x=2560),
+                             monitor(3, c, True, False, 1920, 1080, x=6000)]),
+        # Two of the same model, which Windows lists right one first, as on the desk of the report that found it
+        "twins-reversed": ("extend", [monitor(2, a, True, False, x=2560), monitor(1, a, True, True)]),
     }
     layout, monitors = states[kind]
     return {"layout": layout, "monitors": monitors, "pending": None}
@@ -181,6 +187,11 @@ def matrices(fixtures: Path) -> dict[str, dict]:
                                                                       displays_state("three")))},
                 "pending-keep": {"replace": fake("avodahrwx.displays", write(fixtures, "displays-pending.json",
                                                                              displays_pending()))},
+                "twins-reversed": {"replace": fake("avodahrwx.displays", write(
+                    fixtures, "displays-twins.json", displays_state("twins-reversed"))),
+                    "expect": [{"widget": "avodahrwx.displays", "equals": True, "eval": (
+                        "tiles[2].value === 'only:CTS0001-FAKE0001' && tiles[2].screens[0] === true"
+                        " && tiles[2].label === '1 only' && tiles[2].title === 'Contoso 27Q (1) only'")}]},
                 "with-prefs": {"replace": fake("avodahrwx.displays", two),
                                "widgets": ["avodahrwx.displays", "avodahrwx.prefs"]},
             },
