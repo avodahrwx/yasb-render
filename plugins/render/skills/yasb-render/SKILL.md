@@ -78,7 +78,9 @@ key; these are the ones you'll use most:
 Cover each of these, and every combination that could interact:
 
 - **Themes:** YASB's default (`"default"`) and at least one other installed theme. Put the theme's folder in `addons`
-  and its id in `theme`.
+  and its id in `theme`. Give cases a partner that differs only in `theme`: `run_cases.py` compares the pair's colors.
+- **Small screen:** one case with `"screen": {"width": 1366, "height": 768}` and `"scale": 1.5`.
+- **Two bars:** one case with `"bars": 2`.
 - **Windows' mode:** `"dark"` and `"light"`.
 - **Bar edges:** `"top"`, `"bottom"`, `"left"` and `"right"`. A popup has to open away from the bar on each.
 - **Scaling:** `1`, `1.5` and `2`.
@@ -139,7 +141,7 @@ you're testing a theme.
 Every case uses Windows' default accent color, `#0078D4`, so results don't depend on whose PC runs them. Set
 `"accent"` to try another.
 
-It also fails on three things users run into, in every window the popup opens:
+It also fails on these things users run into, in every window the popup opens:
 
 - Text that's cut off, with no tooltip on it or on a parent up to four levels up. Someone with longer names than
   yours sees "Fabrikam Ultra…" and has no way to read the rest. Give the text room first, by wrapping it, a wider
@@ -147,17 +149,26 @@ It also fails on three things users run into, in every window the popup opens:
 - A button with only an icon, including an icon-font glyph as its text, and no tooltip. A mouse user can't tell
   what it does: `Accessible.name` is for screen readers, so add `ToolTip.text` too.
 - A check box or switch with no text and no `Accessible.name`.
+- A click target under 24 × 24 px with another target too close (WCAG 2.5.8).
+- Text that is neither elided nor wrapped running over other text, a control or the window's edge.
+- With `screen`, a popup bigger than that screen's room beside the bar, with nothing in it that scrolls.
+
+It notes, without failing, text under 11 px and a popup that changes size or moves things after it opens: reserve
+the space, or show a placeholder the size of what's coming. Across a pair of cases in two themes, `run_cases.py`
+fails each color the addon's own items show the same in both, as it doesn't come from the theme; put a color that
+must stay, such as a logo's, in `"fixed-colors"`.
 
 It fails when the addon creates or changes a file in its own folder, which an update replaces: keep data with
 FileStore in `%LOCALAPPDATA%\YASB` or the config folder. With `"bars": 2` it adds a second bar with the same widgets,
 and fails when each bar's copy of the widget runs the same helper: run it once, in a `pragma Singleton`.
 
-With `--full`, which takes about twice as long, it also clicks the widget with its popup open, which must close the
+With `--full`, which takes two to three times as long, it also clicks the widget with its popup open, which must close the
 popup (set the popup's `anchor` to the widget), and measures 10 seconds with the popup closed: helpers that run or
 repeat, requests and fast timers over the case's `idle-budget` fail (bind them to the popup's `visible`). Then it
 clicks again, which must open exactly one popup, and removes the widget, as YASB does on a reload, which must leave
-no window on the screen and log no warning. Run with `--full`
-before a release.
+no window on the screen and log no warning. Last it loads the widgets again under the next revision, as after an
+update, and opens the popup: one window, no warnings, no helper running twice, and every `expect` still true. Run
+with `--full` before a release.
 
 When a check doesn't suit the addon, such as a mail widget that has to poll while closed to show unread mail on the
 bar, put a `yasb-render.json` beside the cases with `"quiet": ["idle-cost"]`, which reports it as a note, or

@@ -284,6 +284,7 @@ network_factory = LocalOnlyFactory()
 engine.setNetworkAccessManagerFactory(network_factory)
 engine.addImportPath(QML_IMPORT_PATH)
 revision = int(case.get("revision", 1))
+case_revision = revision
 
 
 def wait(ms: int) -> None:
@@ -397,6 +398,197 @@ def design_problems(window: QQuickWindow) -> list[dict]:
                 problems.append({"kind": "icon button", "text": attached(item, "Accessible.name") or type_name(item),
                                  "at": spot, "rect": rect})
     return problems
+
+
+def number_of(item: QObject, name: str) -> int:
+    """An enum or flag property as a number. PyQt can't convert some of Qt Quick's enums, so QML reads it."""
+    context = engine.contextForObject(item)
+    if context is None:
+        return 0
+    expression = QQmlExpression(context, item, f"Number({name})")
+    value, _ = expression.evaluate()
+    return 0 if expression.hasError() or value is None else int(value)
+
+
+def addon_item(item: QObject) -> bool:
+    """Whether the item is declared in one of the addons' files, not in the style's or YASB's own."""
+    context = engine.contextForObject(item)
+    if context is None:
+        return False
+    url = context.baseUrl().toString()
+    return any(url.startswith(QUrl.fromLocalFile(str(folder)).toString()) for folder in folders.values())
+
+
+def has_text(item: QObject) -> bool:
+    return item.metaObject().indexOfProperty("text") >= 0 and isinstance(item.property("text"), str)
+
+
+def clickable(item: QQuickItem) -> bool:
+    """A button, a MouseArea that takes a button, or an item with a TapHandler."""
+    if not item.isEnabled():
+        return False
+    meta = item.metaObject()
+    if meta.indexOfProperty("checkable") >= 0 and meta.indexOfProperty("pressed") >= 0:
+        return True
+    if "QQuickMouseArea" in meta.className():
+        return number_of(item, "acceptedButtons") != 0
+    return any("TapHandler" in child.metaObject().className() and child.property("enabled")
+               for child in item.children())
+
+
+def related(first: QQuickItem, second: QQuickItem) -> bool:
+    """Whether one item is inside the other."""
+    for inner, outer in ((first, second), (second, first)):
+        current = inner.parentItem()
+        while current is not None:
+            if current is outer:
+                return True
+            current = current.parentItem()
+    return False
+
+
+def pixel_size(font) -> float:
+    return font.pixelSize() if font.pixelSize() > 0 else font.pointSizeF() * 96 / 72
+
+
+def usability_problems(window: QQuickWindow) -> list[dict]:
+    """In the addon's own items: click targets under 24 px with others too close (WCAG 2.5.8), text that is neither
+    elided nor wrapped running over other text, a control or the window's edge, and text under 11 px."""
+    items = [item for item in descendants(window.contentItem()) if on_screen(item) and addon_item(item)]
+    targets = [(item, visible_area(item)) for item in items if clickable(item)]
+    targets = [(item, area) for item, area in targets if not area.isEmpty()]
+    problems = []
+    for item, area in targets:
+        if area.width() >= 24 and area.height() >= 24:
+            continue
+        centre = area.center()
+        for other, other_area in targets:
+            if other is item or related(item, other):
+                continue
+            if other_area.width() >= 24 and other_area.height() >= 24:
+                nearest_x = min(max(centre.x(), other_area.left()), other_area.right())
+                nearest_y = min(max(centre.y(), other_area.top()), other_area.bottom())
+                close = ((centre.x() - nearest_x) ** 2 + (centre.y() - nearest_y) ** 2) ** 0.5 < 12
+            else:
+                gap = other_area.center() - centre
+                close = (gap.x() ** 2 + gap.y() ** 2) ** 0.5 < 24
+            if close:
+                label = item.property("text") if has_text(item) and says_something(item.property("text")) else ""
+                problems.append({"kind": "small-target", "text": label or attached(item, "Accessible.name")
+                                 or type_name(item), "size": [round(area.width()), round(area.height())],
+                                 "rect": [round(area.left()), round(area.top()), round(area.width()),
+                                          round(area.height())]})
+                break
+    content = window.contentItem().mapRectToScene(QRectF(0, 0, window.contentItem().width(),
+                                                          window.contentItem().height()))
+    others = [(item, visible_area(item)) for item in items if has_text(item) or clickable(item)]
+    for item in items:
+        meta = item.metaObject()
+        if not all(meta.indexOfProperty(name) >= 0 for name in ("text", "contentWidth", "font")) \
+                or not has_text(item) or not says_something(item.property("text")):
+            continue
+        box = item.mapRectToScene(QRectF(0, 0, item.width(), item.height()))
+        if pixel_size(item.property("font")) < 11:
+            problems.append({"kind": "small-text", "text": item.property("text"),
+                             "size": round(pixel_size(item.property("font")), 1),
+                             "rect": [round(box.left()), round(box.top()), round(box.width()), round(box.height())]})
+        # Qt numbers Text.ElideNone 3 (ElideLeft is 0); Text.NoWrap is 0
+        if meta.indexOfProperty("elide") < 0 or number_of(item, "elide") != 3 or number_of(item, "wrapMode") != 0:
+            continue
+        overflow = float(item.property("contentWidth")) - item.width()
+        if overflow <= 1:
+            continue
+        align = number_of(item, "horizontalAlignment")
+        if align & 0x2:
+            strips = [QRectF(box.left() - overflow, box.top(), overflow, box.height())]
+        elif align & 0x4:
+            strips = [QRectF(box.left() - overflow / 2, box.top(), overflow / 2, box.height()),
+                      QRectF(box.right(), box.top(), overflow / 2, box.height())]
+        else:
+            strips = [QRectF(box.right(), box.top(), overflow, box.height())]
+        hits = [other for other, area in others if other is not item and not related(item, other)
+                and any(area.intersects(strip) for strip in strips)]
+        outside = any(not content.contains(strip) for strip in strips)
+        cut = visible_area(item)
+        clipped = any(not cut.contains(strip.center()) for strip in strips)
+        if hits or outside or clipped:
+            over = ("the window's edge" if outside else "its container's edge" if clipped and not hits
+                    else f"\u201c{hits[0].property('text')}\u201d" if has_text(hits[0]) and hits[0].property("text")
+                    else type_name(hits[0]))
+            problems.append({"kind": "spill", "text": item.property("text"), "over": over,
+                             "rect": [round(box.left()), round(box.top()), round(box.width() + overflow),
+                                      round(box.height())]})
+    return problems
+
+
+def layout_of(window: QQuickWindow) -> tuple[tuple[int, int], dict]:
+    """The size of what the addon shows in a window, and where each text and control is, from its top left."""
+    items = [item for item in descendants(window.contentItem())
+             if on_screen(item) and item.width() > 0 and item.height() > 0 and addon_item(item)
+             and (has_text(item) or clickable(item))]
+    rects: dict[tuple, QRectF] = {}
+    seen: Counter = Counter()
+    for item in items:
+        key = (type_name(item), item.property("text") if has_text(item) else "")
+        seen[key] += 1
+        rects[key + (seen[key],)] = item.mapRectToScene(QRectF(0, 0, item.width(), item.height()))
+    if not rects:
+        return (0, 0), {}
+    bounds = QRectF(next(iter(rects.values())))
+    for rect in rects.values():
+        bounds = bounds.united(rect)
+    return ((round(bounds.width()), round(bounds.height())),
+            {key: (round(rect.x() - bounds.x()), round(rect.y() - bounds.y()), round(rect.width()),
+                   round(rect.height())) for key, rect in rects.items()})
+
+
+def jump_between(first: tuple, last: tuple) -> str:
+    """What moved between two layouts by more than 4 px, in words, or ""."""
+    (first_size, first_items), (last_size, last_items) = first, last
+    if abs(first_size[0] - last_size[0]) > 4 or abs(first_size[1] - last_size[1]) > 4:
+        return f"changed size from {first_size[0]}x{first_size[1]} to {last_size[0]}x{last_size[1]} after it opened"
+    moved = [key for key in first_items.keys() & last_items.keys()
+             if any(abs(a - b) > 4 for a, b in zip(first_items[key], last_items[key]))]
+    if moved:
+        example = next((key[1] for key in moved if key[1]), moved[0][0])
+        return f"moved {len(moved)} item{'s' if len(moved) != 1 else ''} after it opened, such as \u201c{example}\u201d"
+    return ""
+
+
+def scrolls(window: QQuickWindow) -> bool:
+    """Whether anything in the window can scroll, so a popup capped to a small screen still shows everything."""
+    return any(item.metaObject().indexOfProperty("flicking") >= 0 for item in descendants(window.contentItem()))
+
+
+def colors_of(window: QQuickWindow, where: str) -> dict[str, str]:
+    """Every color the addon's own items show: text, fills and borders, keyed so the same item in another case of
+    another theme has the same key."""
+    colors: dict[str, str] = {}
+    seen: Counter = Counter()
+    for item in descendants(window.contentItem()):
+        if not on_screen(item) or not addon_item(item):
+            continue
+        file = engine.contextForObject(item).baseUrl().fileName()
+        text = item.property("text")[:40] if has_text(item) else ""
+        key = (where, file, type_name(item), text)
+        seen[key] += 1
+        label = f"{where}|{file}|{type_name(item)}|{text}|{seen[key]}"
+        meta = item.metaObject()
+        if meta.indexOfProperty("color") >= 0 and isinstance(item.property("color"), QColor):
+            color = item.property("color")
+            if color.alpha() > 0 and (has_text(item) or "Rectangle" in meta.className()):
+                colors[label + "|color"] = color.name(QColor.NameFormat.HexArgb)
+        if "Rectangle" in meta.className():
+            # border is a grouped property PyQt can't read, so QML gives its color. A Rectangle reports a 1 px black
+            # border it doesn't draw unless one is set, and QML can't tell which, so that one is left out
+            expression = QQmlExpression(engine.contextForObject(item), item,
+                                        "border.width > 0 && border.color.a > 0 && !(border.width === 1 && "
+                                        "Qt.colorEqual(border.color, 'black')) ? String(Qt.rgba(border.color.r, "
+                                        "border.color.g, border.color.b, border.color.a)) : ''")
+            value, _ = expression.evaluate()
+            if isinstance(value, str) and value and not expression.hasError():
+                colors[label + "|border"] = QColor(value).name(QColor.NameFormat.HexArgb)
+    return colors
 
 
 BACKDROPS = {"black": (0, 0, 0), "grey": (128, 128, 128), "white": (255, 255, 255)}
@@ -695,6 +887,11 @@ theme = create(config / "DefaultTheme.qml" if theme_id == "default" else main_fi
 def make_bar(bar_edge: str) -> tuple[QQuickWindow, dict[str, QObject]]:
     """A stand-in bar at an edge, with the case's widgets on it."""
     window = create(config / "StandInBar.qml", {"theme": theme, "edge": bar_edge})
+    return window, add_widgets(window, bar_edge)
+
+
+def add_widgets(window: QQuickWindow, bar_edge: str) -> dict[str, QObject]:
+    """The case's widgets, made and put on a bar."""
     upright = bar_edge in ("left", "right")
     holder = window.findChild(QQuickItem, "column" if upright else "row")
     made: dict[str, QObject] = {}
@@ -708,7 +905,7 @@ def make_bar(bar_edge: str) -> tuple[QQuickWindow, dict[str, QObject]]:
         else:
             widget.setHeight(window.property("thickness"))
         made[addon_id] = widget
-    return window, made
+    return made
 
 
 bar_window, widgets = make_bar(edge)
@@ -754,6 +951,17 @@ def click_widget(widget: QQuickItem) -> None:
     wait(300)
     centre = widget.mapToScene(QPointF(widget.width() / 2, widget.height() / 2)).toPoint()
     QTest.mouseClick(bar_window, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, centre)
+    # Off the widget again, or its hover tooltip shows and counts as one more window
+    QTest.mouseMove(bar_window, QPointF(4, 4).toPoint())
+
+
+def window_names(windows: list[QQuickWindow]) -> str:
+    """What each window shows, by the type of its first item, such as "BackdropPopup, ToolTip"."""
+    names = []
+    for window in windows:
+        children = window.contentItem().childItems()
+        names.append(type_name(children[0]) if children else type_name(window))
+    return ", ".join(names)
 
 
 report: dict = {"name": name, "pictures": [f"{name}-bar.png"], "crops": {f"{name}-bar.png": f"{name}-bar-crop.png"}}
@@ -773,7 +981,23 @@ if opened:
             finding("popup", f"{opened} has no togglePopup() and no BackdropPopup")
         else:
             popup.metaObject().invokeMethod(popup, "open")
-    wait(int(case.get("wait", 4000)))
+    # Each popup's layout once it first holds still, so an opening animation is over, and again when the wait ends:
+    # what moved in between jumped in front of the user
+    first_layouts: dict = {}
+    previous: dict = {}
+    waited, total = 0, int(case.get("wait", 4000))
+    while waited < total:
+        wait(100)
+        waited += 100
+        if already:
+            continue
+        sample = {sip.unwrapinstance(window): layout_of(window) for window in popup_windows()}
+        for window, layout in sample.items():
+            if window not in first_layouts and previous.get(window) == layout and layout[1]:
+                first_layouts[window] = layout
+        previous = sample
+    settled_layouts = {sip.unwrapinstance(window): layout_of(window) for window in popup_windows()
+                       if sip.unwrapinstance(window) in first_layouts}
     for action in case.get("actions", []):
         target = widgets[action["widget"]]
         expression = QQmlExpression(engine.contextForObject(target), target, action["eval"])
@@ -809,6 +1033,24 @@ if opened:
             else:
                 finding("unnamed-control", f"{where} has a {problem['text']} at {problem['at']} with no text, "
                         "tooltip or Accessible.name", picture=picture, rect=problem["rect"], **details)
+        for problem in usability_problems(window):
+            details = {"text": problem["text"], "window": where}
+            if problem["kind"] == "small-target":
+                finding("small-target", f"{where} has a click target \"{problem['text']}\" of "
+                        f"{problem['size'][0]}x{problem['size'][1]} px, too close to another",
+                        picture=picture, rect=problem["rect"], **details)
+            elif problem["kind"] == "small-text":
+                finding("small-text", f"{where} shows \"{problem['text'][:60]}\" at {problem['size']} px",
+                        severity="note", picture=picture, rect=problem["rect"], **details)
+            else:
+                finding("spill", f"{where}: \"{problem['text'][:60]}\" runs over {problem['over']}",
+                        picture=picture, rect=problem["rect"], **details)
+        pointer = sip.unwrapinstance(window)
+        if pointer in first_layouts and pointer in settled_layouts:
+            moved = jump_between(first_layouts[pointer], settled_layouts[pointer])
+            if moved:
+                finding("jump", f"{where} {moved}", severity="note", picture=picture, window=where)
+        report.setdefault("colors", {}).update(colors_of(window, where))
         image = window.grabWindow()
         image.save(str(out / picture))
         picture_ratios[picture] = window.devicePixelRatio()
@@ -826,6 +1068,16 @@ if opened:
         report["bar"] = {"window": [bar_window.x(), bar_window.y(), bar_window.width(), bar_window.height()],
                          "widget": [round(spot.x()), round(spot.y()), widgets[opened].width(),
                                     widgets[opened].height()]}
+        small_screen = case.get("screen")
+        if small_screen and not visible.isEmpty():
+            scale = float(case.get("scale", 1))
+            room_width = small_screen["width"] / scale - (48 if vertical else 0)
+            room_height = small_screen["height"] / scale - (0 if vertical else 48)
+            if (visible.width() > room_width or visible.height() > room_height) and not scrolls(window):
+                finding("too-tall", f"{where} is {visible.width()}x{visible.height()}, more than the "
+                        f"{round(room_width)}x{round(room_height)} left beside the bar on a {small_screen['width']}x"
+                        f"{small_screen['height']} screen at {round(scale * 100)}%, and nothing in it scrolls",
+                        picture=picture, window=where)
         if visible.isEmpty():
             finding("popup", f"{where} shows nothing", picture=picture)
         elif not window.screen().geometry().contains(visible):
@@ -835,6 +1087,7 @@ if opened:
             finding("placement", f"{where} covers the bar", picture=picture, edge=edge)
 
 report.setdefault("contrast", []).extend(dict(item, window="bar") for item in bar_contrast)
+report.setdefault("colors", {}).update(colors_of(bar_window, "bar"))
 contrast_report("bar", f"{name}-bar.png", bar_contrast, theme_check)
 
 for check in case.get("expect", []):
@@ -904,6 +1157,55 @@ if other_widgets:
         if {"1", "2"} <= owners:
             finding("per-bar", f"each bar runs its own copy of a helper: {command[:200]}", command=command)
 
+reload_warnings: list[str] = []
+
+
+def reload_widgets() -> None:
+    """Removes the bar's other widgets and makes them all again from their files under the next revision, as YASB
+    does after an update, then opens the popup: one popup, no warnings, no helper running twice, and the case's
+    expectations still true."""
+    global revision, widgets
+    for widget in widgets.values():
+        if not sip.isdeleted(widget):
+            widget.setParentItem(None)
+            widget.deleteLater()
+    wait(500)
+    leftover = len(popup_windows())
+    revision += 1
+    before = len(messages)
+    widgets = add_widgets(bar_window, edge)
+    wait(1500)
+    widget = widgets[opened]
+    if widget.metaObject().indexOfMethod("togglePopup()") >= 0:
+        widget.metaObject().invokeMethod(widget, "togglePopup")
+    else:
+        popup = next((child for child in widget.findChildren(QObject)
+                      if "BackdropPopup" in child.metaObject().className()), None)
+        if popup is not None:
+            popup.metaObject().invokeMethod(popup, "open")
+    wait(int(case.get("wait", 4000)))
+    count = len(popup_windows())
+    if count != 1:
+        finding("reload", f"after reloading, {count} windows showed, not 1 ({window_names(popup_windows())})"
+                + (f", {leftover} of them left from before" if leftover else ""))
+    reload_warnings.extend(message for message in messages[before:] if names_addon(message))
+    for message in reload_warnings:
+        finding("reload", f"after reloading: {message}", warning=message)
+    if not other_widgets:
+        running: Counter = Counter(command_text(process.settings["command"]) for process in live_processes()
+                                   if process.property("running"))
+        for command, times in running.items():
+            if command and times > 1:
+                finding("reload", f"after reloading, {times} copies of a helper run at once: {command[:200]}")
+    for check in case.get("expect", []):
+        target = widgets[check["widget"]]
+        expression = QQmlExpression(engine.contextForObject(target), target, check["eval"])
+        value, _ = expression.evaluate()
+        if expression.hasError() or value != check["equals"]:
+            finding("reload", f"after reloading, {check['eval']} is {value!r}, not {check['equals']!r}",
+                    check=check["eval"])
+
+
 # With --full, after the pictures: click the widget with its popup open, which should close it, and again, which
 # should open it once; then remove the widget, as YASB does when it reloads one, which should leave nothing behind
 removal_warnings: list[str] = []
@@ -940,6 +1242,7 @@ if args.full and opened and shown and not already:
         removal_warnings = [message for message in messages[before:] if names_addon(message)]
         for message in removal_warnings:
             finding("left-behind", f"removing the widget logged: {message}", warning=message)
+        reload_widgets()
 if args.baseline:
     for picture in report["pictures"]:
         difference = compare(picture)
@@ -948,7 +1251,8 @@ if args.baseline:
             finding("changed", f"{picture} changed from the baseline: {difference['change']}", severity="change",
                     picture=picture, **difference)
 
-report["warnings"] = [message for message in messages if names_addon(message) and message not in removal_warnings]
+report["warnings"] = [message for message in messages if names_addon(message)
+                      and message not in removal_warnings and message not in reload_warnings]
 allowed = [re.compile(pattern) for pattern in case.get("allow", [])]
 for message in report["warnings"]:
     if not any(pattern.search(message) for pattern in allowed):
@@ -971,7 +1275,7 @@ report["notes"] = notes
 report["findings"] = found
 report["situation"] = case.get("situation", "")
 report["conditions"] = {"theme": theme_id, "scheme": case.get("scheme", "dark"), "edge": edge,
-                        "scale": case.get("scale", 1), "revision": revision, "accent": case.get("accent", "#0078D4")}
+                        "scale": case.get("scale", 1), "revision": case_revision, "accent": case.get("accent", "#0078D4")}
 (out / f"{name}.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
 
 for window in app.topLevelWindows():

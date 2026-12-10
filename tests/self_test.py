@@ -26,6 +26,12 @@ EXPECTED = [
     "a timer repeats every 200 ms while the popup is closed",
     "a helper runs every 2000 ms while the popup is closed",
     "each bar runs its own copy of a helper: echo yasb-render",
+    "has a click target",
+    "\"Spills over its neighbour\" runs over",
+    "and nothing in it scrolls",
+    "after reloading, 2 windows showed",
+    "shows \"Tiny\" at 9",
+    "after it opened",
 ]
 NOT_EXPECTED = ["\"Readable\"", "\"Checks\""]
 
@@ -44,16 +50,45 @@ def main() -> int:
         if not report.is_file():
             print("render.py wrote no report")
             return 1
-        failures = json.loads(report.read_text(encoding="utf-8"))["failures"]
+        data = json.loads(report.read_text(encoding="utf-8"))
+        # Notes count too: some checks only note what they find
+        failures = data["failures"] + data["notes"]
     missing = [text for text in EXPECTED if not any(text in failure for failure in failures)]
     wrong = [text for text in NOT_EXPECTED if any(text in failure for failure in failures)]
     for text in missing:
         print(f"missing: a failure mentioning {text}")
     for text in wrong:
         print(f"wrong: a failure mentioning {text}")
-    if not missing and not wrong:
-        print(f"ok: {len(EXPECTED)} checks fired, none on readable text")
-    return 1 if missing or wrong else 0
+    pairing = theme_pairing()
+    if pairing:
+        print(f"theme colors: {pairing}")
+    if not missing and not wrong and not pairing:
+        print(f"ok: {len(EXPECTED)} checks fired, none on readable text, and theme colors pair")
+    return 1 if missing or wrong or pairing else 0
+
+
+def theme_pairing() -> str:
+    """run_cases.py's theme-color check on two made-up reports: a fixed color fails, a themed one and the accent
+    don't. Returns what went wrong, or ""."""
+    sys.path.insert(0, str(RENDER.parent))
+    import run_cases  # noqa: PLC0415
+
+    with tempfile.TemporaryDirectory() as folder:
+        root = Path(folder)
+        reports = {}
+        for theme, text in (("default", "#ffeeeeee"), ("john.other", "#ff222222")):
+            name = f"pair-{theme}"
+            (root / f"{name}.json").write_text(json.dumps({"name": name, "theme": theme, "addons": {}}),
+                                               encoding="utf-8")
+            reports[name] = {"name": name, "failures": [], "notes": [], "findings": [], "colors": {
+                "popup 1|W.qml|Text|Themed|1|color": text,
+                "popup 1|W.qml|Rectangle||1|color": "#ffff00ff",
+                "popup 1|W.qml|Rectangle||2|color": "#ff0078d4"}}
+        found = run_cases.theme_colors(sorted(root.glob("pair-*.json")), reports, root)
+        messages = reports["pair-default"]["failures"]
+    if found != 1 or len(messages) != 1 or "#ff00ff" not in messages[0]:
+        return f"expected one finding for #ff00ff, got {messages}"
+    return ""
 
 
 if __name__ == "__main__":

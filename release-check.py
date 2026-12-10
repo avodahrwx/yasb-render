@@ -295,6 +295,14 @@ def expand(addon: str, matrix: dict, full: bool) -> list[dict]:
     cases += [case_for(addon, matrix, first, "default", "dark", edge, 1.0, 1) for edge in EDGES[1:]]
     cases += [case_for(addon, matrix, first, "default", "dark", "top", scale, 1) for scale in SCALES[1:]]
     cases.append(case_for(addon, matrix, first, "default", "dark", "top", 1.0, 0))
+    # A laptop at 150%, and two bars, each once
+    small = case_for(addon, matrix, first, "default", "dark", "top", 1.5, 1)
+    small.update(name=small["name"].replace(f"{addon}-{first}-", f"{addon}-{first}-small-screen-"),
+                 situation=small["situation"] + ", on a 1366 x 768 screen", screen={"width": 1366, "height": 768})
+    two = case_for(addon, matrix, first, "default", "dark", "top", 1.0, 1)
+    two.update(name=two["name"].replace(f"{addon}-{first}-", f"{addon}-{first}-two-bars-"),
+               situation=two["situation"] + ", on two bars", bars=2)
+    cases += [small, two]
     seen, unique = set(), []
     for case in cases:
         if case["name"] not in seen:

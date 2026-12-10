@@ -1,6 +1,6 @@
 # Spec: usability and YASB usage checks in yasb-render
 
-Written 2026-12-10. Status: agreed 2026-12-10. Built: `--full`, checks 7, 8, 9, 10 and 11, and `yasb-render.json` (2026-12-10). The decisions are at the end.
+Written 2026-12-10. Status: agreed 2026-12-10. Built: all twelve checks, `--full` and `yasb-render.json` (2026-12-10). The decisions are at the end.
 
 ## Why
 
@@ -191,3 +191,16 @@ Agreed 2026-12-10:
 A file beside the cases, holding defaults for every case there: `skip` (kinds left out), `quiet` (kinds reported as
 notes instead of failures) and any case key, such as `idle-budget`. A case's own keys win; its own `skip` and `quiet`
 add to the folder's. For findings that are right for an addon, such as a mail widget polling while closed.
+
+## Found while building checks 1 to 6 and 12
+
+- PyQt can't convert Qt Quick's enum properties (`elide`, `wrapMode`, `horizontalAlignment`, `acceptedButtons`) or a
+  Rectangle's grouped `border`: render.py reads them through a QML expression. Qt numbers `Text.ElideNone` 3.
+- A Rectangle reports a 1 px black border it doesn't draw unless one is set, and QML can't tell which: check 6
+  leaves that one out.
+- A synthetic click leaves the pointer on the widget, so its hover tooltip showed and counted as a second window
+  after a reload: render.py moves the pointer off after each click.
+- Check 2 can't shrink the real screen. It compares the popup's size with the small screen's room, and fails only a
+  popup with nothing that scrolls.
+- Checks 1, 3, 5 and 6 look only at items declared in the addons' own files, so the style's and YASB's internals,
+  such as BackdropPopup's own MouseArea, never count.

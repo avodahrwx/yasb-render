@@ -6,7 +6,7 @@ nothing.
 Most checks run in every run. A few take about 15 seconds more per case, because they do things to the widget after
 its pictures are taken, so they run only with `--full`. Run without it while you work, and with it before a release.
 
-Checks marked *planned* are specified in [docs/specs](docs/specs) but not built yet.
+The keyboard check is specified in [docs/specs](docs/specs) but not built yet; every other check here is built.
 
 ## Basic function
 
@@ -28,11 +28,11 @@ Checks marked *planned* are specified in [docs/specs](docs/specs) but not built 
 | Cut-off text | Text ends in "…" and no tooltip shows the whole of it | Failure | Every run |
 | Icon buttons | A button shows only an icon and has no tooltip | Failure | Every run |
 | Unnamed controls | A switch or check box has no text and no `Accessible.name`, so a screen reader can't name it | Failure | Every run |
-| Click targets *(planned)* | Something you click is smaller than 24 × 24 px and too close to the next thing you can click (WCAG 2.5.8) | Failure | Every run |
-| Small screens *(planned)* | The popup doesn't fit the screen the case sets with `screen`, such as a 1366 × 768 laptop at 150%, and the part that doesn't fit can't be scrolled | Failure | Every run |
-| Spilling text *(planned)* | Text that isn't shortened or wrapped runs over other text, a control or its container's edge | Failure | Every run |
-| Layout jumps *(planned)* | The popup, or something in it, moves or resizes by more than 4 px after it opens | Note | Every run |
-| Small text *(planned)* | Text is smaller than 11 px | Note | Every run |
+| Click targets | Something you click is smaller than 24 × 24 px and too close to the next thing you can click (WCAG 2.5.8) | Failure | Every run |
+| Small screens | With `"screen": {"width": 1366, "height": 768}`, the popup is bigger than the room beside the bar on that screen at the case's scale, and nothing in it scrolls. The real screen isn't changed: a popup with something that scrolls is taken to fit | Failure | Every run |
+| Spilling text | Text that isn't shortened or wrapped runs over other text, a control or its container's edge | Failure | Every run |
+| Layout jumps | The popup, or something in it, moves or resizes by more than 4 px after it opens | Note | Every run |
+| Small text | Text is smaller than 11 px | Note | Every run |
 | Keyboard *(planned)* | Tab doesn't reach every control, focus isn't visible, or Escape doesn't close the popup. Specified in the accessibility spec | Failure | Every run |
 
 ## YASB's rules
@@ -42,13 +42,13 @@ reads an addon's files; these watch what the addon does when it runs.
 
 | Check | Fails when | Result | Runs |
 | --- | --- | --- | --- |
-| Theme colors *(planned)* | A text, fill or border has the same color in two cases that differ only in theme, so it ignores the theme. Windows' accent, colors the case sets and colors listed in `fixed-colors` are exempt | Failure | Every run, for cases that have a partner in another theme |
+| Theme colors | A text, fill or border has the same color in two cases that differ only in theme, so it ignores the theme. Windows' accent, colors the case sets and colors listed in `fixed-colors` are exempt | Failure | Every run, for cases that have a partner in another theme |
 | Two bars | With `"bars": 2`, each bar's copy of the widget runs the same helper, when one shared copy, in a singleton, would do. Requests aren't counted yet | Failure | Every run, for cases that set `bars` |
 | Data in the addon's folder | The addon writes a file into its own folder, which the next update replaces | Failure | Every run |
 | Clicking the widget again | Clicking the widget while its popup is open doesn't close it, or opens a second popup | Failure | `--full` |
 | Removing the widget | A window is left on the screen, or a warning shows, after the widget is removed with its popup open, as YASB does on a reload. A window the widget doesn't own, such as one made with `createObject(null)` or kept in a shared singleton, is what usually stays | Failure | `--full` |
 | Work while closed | Over 10 seconds with the popup closed: helpers run more than once, requests go out more than once, a helper is set to repeat more often than every 30 seconds, or a timer repeats faster than every second. `idle-budget` changes those limits | Failure over the budget; the counts are always in the report | `--full` |
-| Reloading *(planned)* | Loading the addon again, as after an update, leaves a window or a second running helper, logs a warning, or breaks one of the case's `expect` checks | Failure | `--full` |
+| Reloading | Loading the addon again, as after an update, leaves a window or a second running helper, logs a warning, or breaks one of the case's `expect` checks | Failure | `--full` |
 
 ## Changes since the last release
 
@@ -85,4 +85,5 @@ milliseconds, and helpers set to repeat no more often than every `interval` mill
 
 The kinds are the names render.py writes in each case's report: `popup`, `placement`, `network`, `qml-warning`,
 `expectation`, `case`, `contrast`, `see-through`, `cut-off`, `icon-button`, `unnamed-control`, `data-in-addon`,
-`reopen`, `left-behind`, `idle-cost`, `per-bar` and `changed`.
+`reopen`, `left-behind`, `idle-cost`, `per-bar`, `small-target`, `too-tall`, `spill`, `jump`, `small-text`,
+`fixed-color`, `reload` and `changed`.

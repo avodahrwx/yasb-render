@@ -48,10 +48,19 @@ Item {
         running: true
     }
 
+    // Moves a label 800 ms after the popup shows: a layout jump
+    Timer {
+        interval: 800
+        running: root.popup !== null && root.popup.visible
+        onTriggered: root.popup.moved = true
+    }
+
     Component {
         id: popupComponent
 
         Window {
+            id: popupWindow
+
             flags: Qt.FramelessWindowHint | Qt.Tool
             x: 100
             y: 100
@@ -92,6 +101,54 @@ Item {
                 x: 120
                 y: 10
                 text: "Readable"
+                color: "#000000"
+            }
+
+            property bool moved: false
+
+            // Two 16 px click targets, too close together
+            MouseArea {
+                x: 150
+                y: 40
+                width: 16
+                height: 16
+            }
+
+            MouseArea {
+                x: 170
+                y: 40
+                width: 16
+                height: 16
+            }
+
+            Text {
+                x: 150
+                y: 70
+                text: "Tiny"
+                font.pixelSize: 9
+                color: "#000000"
+            }
+
+            Text {
+                x: 150
+                y: popupWindow.moved ? 118 : 100
+                text: "Moves"
+                color: "#000000"
+            }
+
+            // Neither elided nor wrapped, and too wide for its box: it runs over the next label
+            Text {
+                x: 10
+                y: 140
+                width: 40
+                text: "Spills over its neighbour"
+                color: "#000000"
+            }
+
+            Text {
+                x: 120
+                y: 140
+                text: "Next"
                 color: "#000000"
             }
         }

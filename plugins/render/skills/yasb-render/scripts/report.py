@@ -91,6 +91,56 @@ KINDS: dict[str, dict[str, str]] = {
         "fix": "Give the control the name of the label beside it.",
         "standard": "WCAG 2.2: 4.1.2 Name, Role, Value",
     },
+    "small-target": {
+        "title": "Things to click that are too small",
+        "means": "A button or other target is smaller than 24 by 24 pixels and sits close to another one.",
+        "affects": "Anyone with a shaky hand, a touch screen or a trackpad: it's easy to click the wrong one.",
+        "fix": "Make the target at least 24 px each way, or leave more room around it.",
+        "standard": "WCAG 2.2: 2.5.8 Target Size (Minimum)",
+    },
+    "too-tall": {
+        "title": "The popup doesn't fit a small screen",
+        "means": "The popup is bigger than the room beside the bar on the small screen the test sets, and nothing "
+                 "in it scrolls, so part of it would be off the screen.",
+        "affects": "Anyone with a laptop or a high display scale.",
+        "fix": "Cap the popup's height to the screen and put its list in a ListView or ScrollView.",
+    },
+    "spill": {
+        "title": "Text running over other things",
+        "means": "A label is wider than its space, isn't shortened with \"…\" or wrapped, and runs over other "
+                 "text, a control or the edge of the window.",
+        "affects": "Anyone with longer names or another language: the words overlap and can't be read.",
+        "fix": "Let the label wrap, or shorten it with elide and show the whole text in a tooltip.",
+    },
+    "jump": {
+        "title": "The popup jumps after it opens",
+        "means": "The popup changed size, or moved things in it, after it appeared, usually when its data "
+                 "arrived.",
+        "affects": "Everyone: a button can move just as you click it.",
+        "fix": "Reserve the space, or show a placeholder the size of what's coming.",
+    },
+    "small-text": {
+        "title": "Very small text",
+        "means": "Text smaller than 11 pixels. Windows' own smallest text is 12.",
+        "affects": "People with low vision, and anyone on a high-resolution screen at a low scale.",
+        "fix": "Use the theme's small font, or at least 11 px.",
+    },
+    "fixed-color": {
+        "title": "Colors that don't follow the theme",
+        "means": "The same thing has exactly the same color in two themes, so it doesn't come from the theme.",
+        "affects": "People using a theme other than the one the addon was made with: the color may clash or be "
+                   "hard to read.",
+        "fix": "Take colors from the theme, through the widget's settings. A color that must stay, such as a "
+               "logo's, goes in fixed-colors.",
+    },
+    "reload": {
+        "title": "Problems after a reload",
+        "means": "When the addon was loaded again, as after an update, more than one window showed, a warning "
+                 "was logged, a helper ran twice, or one of the test's own checks stopped being true.",
+        "affects": "Everyone who updates the addon or edits their config while YASB runs.",
+        "fix": "Keep windows and helpers inside the widget, or in one shared singleton, so a reload replaces "
+               "them instead of adding more.",
+    },
     "data-in-addon": {
         "title": "Files written into the addon's own folder",
         "means": "The addon created or changed a file in the folder it's installed in.",

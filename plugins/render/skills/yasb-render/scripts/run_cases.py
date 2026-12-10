@@ -11,7 +11,9 @@ their name before the first "-", such as "drives" for "drives-no-lhm-light". The
 """
 
 import argparse
+import colorsys
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -56,7 +58,7 @@ def run_all(yasb: Path, cases: list[Path], out: Path, title: str = "YASB render 
         save_baseline.mkdir(parents=True, exist_ok=True)
     python = python_for(yasb)
     results: dict[str, list[dict]] = {}
-    minutes = max(1, round(len(cases) * (30 if full else 15) / 60))
+    minutes = max(1, round(len(cases) * (40 if full else 15) / 60))
     print(f"Rendering {len(cases)} case{'s' if len(cases) != 1 else ''}, about {minutes} minute{'s' if minutes != 1 else ''}. Bars and popups open on "
           "the screen; keep away from the keyboard and mouse until this says it's finished.\n", flush=True)
     try:
@@ -87,10 +89,84 @@ def run_cases_into(python: str, yasb: Path, cases: list[Path], out: Path, title:
         results.setdefault(result["name"].split("-", 1)[0], []).append(result)
         mark = "FAIL" if result["failures"] else "diff" if result.get("changed") else "ok  "
         print(f"{mark} {result['name']}", flush=True)
+    fixed = theme_colors(cases, {case["name"]: case for group in results.values() for case in group}, out)
+    if fixed:
+        print(f"\n{fixed} color{'s' if fixed != 1 else ''} stayed the same in another theme", flush=True)
     report = report_writer.write(out, [case for group in results.values() for case in group], title, baseline)
     failed = sum(1 for group in results.values() for case in group if case["failures"])
     print(f"\n{report}\n{failed} of {len(cases)} failed")
     return failed
+
+
+HEX = re.compile(r"#[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?\b")
+
+
+def hue_and_saturation(color: str) -> tuple[float, float]:
+    """A #rrggbb or #aarrggbb color's hue in degrees and its saturation, from 0 to 1."""
+    digits = color.lstrip("#")[-6:]
+    red, green, blue = (int(digits[i:i + 2], 16) / 255 for i in (0, 2, 4))
+    hue, _, saturation = colorsys.rgb_to_hls(red, green, blue)
+    return hue * 360, saturation
+
+
+def theme_colors(case_files: list[Path], reports: dict[str, dict], out: Path) -> int:
+    """Pairs cases that differ only in theme, and fails each color the addon's own items show the same in both: it
+    doesn't come from the theme. Windows' accent and its shades, colors the case sets and colors listed in
+    "fixed-colors" are exempt. Returns how many it found."""
+    folder_config: dict = {}
+    groups: dict[str, dict[str, dict]] = {}
+    for path in case_files:
+        config_file = path.parent / "yasb-render.json"
+        if config_file.is_file() and not folder_config:
+            folder_config = json.loads(config_file.read_text(encoding="utf-8"))
+        case = json.loads(path.read_text(encoding="utf-8"))
+        theme = case.get("theme", "default")
+        rest = {key: value for key, value in case.items() if key not in ("name", "theme", "situation")}
+        rest["addons"] = {key: value for key, value in case.get("addons", {}).items() if key != theme}
+        groups.setdefault(json.dumps(rest, sort_keys=True), {}).setdefault(theme, case)
+    found = 0
+    for themes in groups.values():
+        if len(themes) < 2:
+            continue
+        (first_theme, first), (second_theme, second) = list(themes.items())[:2]
+        if first["name"] not in reports or second["name"] not in reports:
+            continue
+        skipped = set(folder_config.get("skip", [])) | set(first.get("skip", []))
+        if "fixed-color" in skipped:
+            continue
+        quiet = "fixed-color" in set(folder_config.get("quiet", [])) | set(first.get("quiet", []))
+        exempt = {color.lower()[-6:] for color in HEX.findall(json.dumps(first.get("settings", {})))}
+        exempt |= {color.lower().lstrip("#")[-6:] for color in
+                   first.get("fixed-colors", folder_config.get("fixed-colors", []))}
+        accent_hue, _ = hue_and_saturation(first.get("accent", "#0078D4"))
+        colors_one = reports[first["name"]].get("colors", {})
+        colors_two = reports[second["name"]].get("colors", {})
+        same: dict[tuple[str, str], list[str]] = {}
+        for key in sorted(colors_one.keys() & colors_two.keys()):
+            color = colors_one[key]
+            if color != colors_two[key] or color.lower()[-6:] in exempt:
+                continue
+            hue, saturation = hue_and_saturation(color)
+            if saturation > 0.35 and min(abs(hue - accent_hue), 360 - abs(hue - accent_hue)) < 12:
+                continue
+            where, file, kind, text, _, part = key.split("|")
+            same.setdefault((file, "#" + color.lower()[-6:]), []).append(
+                f"\u201c{text}\u201d" if text else f"a {kind}{' border' if part == 'border' else ''}")
+        names = {first_theme: first["name"], second_theme: second["name"]}
+        for (file, color), items in same.items():
+            shown = ", ".join(items[:3]) + (f" and {len(items) - 3} more" if len(items) > 3 else "")
+            message = (f"{file}: {shown} {'is' if len(items) == 1 else 'are'} {color} in both "
+                       f"{first_theme} and {second_theme}")
+            found += 1
+            for theme, name in names.items():
+                report = reports[name]
+                severity = "note" if quiet else "failure"
+                report.setdefault("findings", []).append({"kind": "fixed-color", "severity": severity,
+                                                          "message": message, "picture": "", "rect": None,
+                                                          "file": file, "color": color})
+                report["notes" if quiet else "failures"].append(message)
+                (out / f"{name}.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    return found
 
 
 def main() -> int:
