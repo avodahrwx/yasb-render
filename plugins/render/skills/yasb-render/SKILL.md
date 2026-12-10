@@ -33,7 +33,7 @@ conditions it shows up under, and a close-up with the spot marked. `report.md` h
 issue or a message. [scripts/report.py](scripts/report.py) writes them again from a folder of case reports:
 
 ```
-python scripts/run_cases.py --yasb <YASB repository or install folder> --cases <folder> --out <folder>
+python scripts/run_cases.py --yasb <YASB repository or install folder> --cases <folder> --out <folder> --yes
 ```
 
 `render.py` also saves `<picture>-marked.png`, with a numbered box round each finding, and a close-up of each box.
@@ -43,7 +43,15 @@ baseline. Later runs with `--baseline <folder>` flag each picture that changed, 
 changed pixels in magenta beside it, so a change nobody meant to make shows up even when every check passes. A
 picture that shows the date or time changes every day; expect those.
 
-The bar and the popups are real windows, so they show on the screen while cases run. Tell the user before you start.
+The bar and the popups are real windows: they open on the screen while cases run, and a key pressed or a click
+made meanwhile can land in them and spoil a picture. Before every run:
+
+1. Tell the user how many cases will run and about how long it takes (about 15 seconds a case), that windows will
+   open on their screen, and that they should keep away from the keyboard and mouse until you say it's finished.
+2. Ask for an explicit OK and wait for it. Don't start on silence, and don't take an earlier OK as one for this run.
+3. Once they agree, run with `--yes`. Run from a terminal without it, `run_cases.py` asks before it starts.
+4. When it ends, tell the user first that the capture is finished and the keyboard and mouse are theirs again,
+   then give the results. `run_cases.py` also prints that line and beeps, for a user who stepped away.
 
 ## 1. Write the cases
 

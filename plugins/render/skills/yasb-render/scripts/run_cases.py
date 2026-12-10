@@ -53,6 +53,21 @@ def run_all(yasb: Path, cases: list[Path], out: Path, title: str = "YASB render 
         save_baseline.mkdir(parents=True, exist_ok=True)
     python = python_for(yasb)
     results: dict[str, list[dict]] = {}
+    minutes = max(1, round(len(cases) * 15 / 60))
+    print(f"Rendering {len(cases)} case{'s' if len(cases) != 1 else ''}, about {minutes} minute{'s' if minutes != 1 else ''}. Bars and popups open on "
+          "the screen; keep away from the keyboard and mouse until this says it's finished.\n", flush=True)
+    try:
+        failed = run_cases_into(python, yasb, cases, out, title, baseline, save_baseline, keep_all, results)
+    finally:
+        print("\nFinished rendering: the keyboard and mouse are yours again.", flush=True)
+        if sys.platform == "win32":
+            import winsound
+            winsound.MessageBeep()
+    return failed
+
+
+def run_cases_into(python: str, yasb: Path, cases: list[Path], out: Path, title: str, baseline: Path | None,
+                   save_baseline: Path | None, keep_all: bool, results: dict[str, list[dict]]) -> int:
     for case in cases:
         result = run_case(python, yasb, case, out, baseline)
         pictures = result.get("pictures", [])
@@ -82,8 +97,16 @@ def main() -> int:
     parser.add_argument("--baseline", help="a folder of earlier pictures to compare with")
     parser.add_argument("--save-baseline", help="a folder to copy every picture of this run to")
     parser.add_argument("--keep-all", action="store_true", help="keep the pictures of cases with nothing flagged")
+    parser.add_argument("--yes", action="store_true", help="start without asking; the user has already agreed")
     args = parser.parse_args()
     cases = sorted(Path(args.cases).resolve().glob("*.json"))
+    # Run in a terminal, ask first: windows will open over whatever the user is doing
+    if not args.yes and sys.stdin.isatty():
+        try:
+            input(f"{len(cases)} cases will open bars and popups on the screen. Press Enter to start, Ctrl+C to stop. ")
+        except (KeyboardInterrupt, EOFError):
+            print("\nStopped; nothing was rendered.")
+            return 2
     failed = run_all(Path(args.yasb).resolve(), cases, Path(args.out).resolve(),
                      baseline=Path(args.baseline).resolve() if args.baseline else None,
                      save_baseline=Path(args.save_baseline).resolve() if args.save_baseline else None,
