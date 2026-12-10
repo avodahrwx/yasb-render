@@ -41,6 +41,7 @@ def write_report(out: Path, results: dict[str, list[dict]], title: str = "YASB r
              ".case{background:#9a9a9a;padding:8px;border-radius:8px;max-width:520px}",
              ".case.failed{outline:4px solid #c42b1c}.case p{margin:4px 0;font-size:13px}",
              ".case img{max-width:500px;display:block;margin-top:6px}ul{margin:4px 0;color:#600;font-size:13px}",
+             "ul.notes{color:#333}",
              "</style>"]
     total = sum(len(cases) for cases in results.values())
     failed = sum(1 for cases in results.values() for case in cases if case["failures"])
@@ -54,6 +55,9 @@ def write_report(out: Path, results: dict[str, list[dict]], title: str = "YASB r
                          f"<p><b>{html.escape(case['name'])}</b></p>")
             if case["failures"]:
                 parts.append("<ul>" + "".join(f"<li>{html.escape(item)}</li>" for item in case["failures"]) + "</ul>")
+            if case.get("notes"):
+                parts.append("<ul class='notes'>" + "".join(f"<li>{html.escape(item)}</li>"
+                                                            for item in case["notes"]) + "</ul>")
             for picture in case.get("pictures", []):
                 parts.append(f"<img src='{html.escape(picture)}' alt='{html.escape(picture)}'>")
             parts.append("</div>")

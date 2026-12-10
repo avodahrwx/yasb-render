@@ -107,6 +107,20 @@ nothing, it leaves the screen, it covers the bar, or the addon asks for anything
 turned away, so a missed fake shows up as a failure instead of reaching a real service. When a case expects a
 warning, such as one about a broken file, list it in `allow` as a regular expression.
 
+It measures the contrast of every visible text on the bar and in the popup, icon-font glyphs included, against
+the color most of its background has, and fails below WCAG's 4.5:1, or 3:1 for large text (24 px, or 18.66 px and
+bold). Disabled controls and placeholders are exempt, as in WCAG. The usual fix is the theme's stronger text color,
+or a darker shade of an accent or state color for text in light mode: a state color that works as a fill is often
+too light as text.
+
+A theme's background can be see-through, so the desktop shows behind the bar and popups. The addon's contrast is
+measured as if that background were opaque, since the theme isn't the addon's to change. What a see-through theme
+loses over a black, grey or white desktop is reported as a note; set `"theme-check": true` to fail on it when
+you're testing a theme.
+
+Every case uses Windows' default accent color, `#0078D4`, so results don't depend on whose PC runs them. Set
+`"accent"` to try another.
+
 It also fails on three things users run into, in every window the popup opens:
 
 - Text that's cut off, with no tooltip on it or on a parent up to four levels up. Someone with longer names than

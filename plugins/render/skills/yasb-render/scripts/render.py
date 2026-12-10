@@ -10,6 +10,7 @@ A case is a JSON file. Paths in it are relative to the case file. Every key but 
       "widgets": ["john.drives"],                      the widgets on the bar, in order
       "theme": "default",                              "default" for YASB's own, or an installed theme's id
       "scheme": "dark",                                "dark" or "light"
+      "accent": "#0078D4",                             Windows' accent color; Windows' default blue when left out
       "edge": "top",                                   "top", "bottom", "left" or "right"
       "scale": 1.0,                                    the display scale, such as 1.5
       "revision": 1,                                   load each file under ?revision=N, as YASB does after a change
@@ -22,7 +23,8 @@ A case is a JSON file. Paths in it are relative to the case file. Every key but 
       "wait": 4000,                                    milliseconds to wait after opening the popup
       "actions": [{"widget": "john.prefs", "eval": "setValue(entries[0], true)"}],  run after opening, before pictures
       "expect": [{"widget": "john.drives", "eval": "cards.children.length > 0", "equals": true}],
-      "allow": ["can't be read"]                       warnings the case expects, as regular expressions
+      "allow": ["can't be read"],                      warnings the case expects, as regular expressions
+      "theme-check": false                             fail on contrast a see-through theme loses over a desktop
     }
 
 Requests to anywhere but this PC (127.0.0.1, localhost) are turned away and fail the case, so an addon can't reach
@@ -38,6 +40,7 @@ place, and failed checks. The exit code is 1 when a check failed.
 """
 
 import argparse
+from collections import Counter
 import http.server
 import json
 import os
@@ -74,8 +77,10 @@ os.environ.update({key: str(value) for key, value in case.get("env", {}).items()
 yasb = Path(args.yasb).resolve()
 sys.path.insert(0, str(yasb / "src" if (yasb / "src").is_dir() else yasb))
 
-from PyQt6.QtCore import QEventLoop, QObject, QPointF, QRect, Qt, QTimer, QUrl, qInstallMessageHandler  # noqa: E402
-from PyQt6.QtGui import QGuiApplication  # noqa: E402
+from PyQt6.QtCore import (  # noqa: E402
+    QEventLoop, QObject, QPointF, QRect, QRectF, Qt, QTimer, QUrl, qInstallMessageHandler,
+)
+from PyQt6.QtGui import QColor, QGuiApplication, QPalette  # noqa: E402
 from PyQt6.QtNetwork import QNetworkAccessManager, QNetworkRequest  # noqa: E402
 from PyQt6.QtQml import QQmlComponent, QQmlEngine, QQmlExpression, QQmlNetworkAccessManagerFactory  # noqa: E402
 from PyQt6.QtQuick import QQuickItem, QQuickWindow  # noqa: E402
@@ -154,6 +159,10 @@ def on_message(_mode: object, context: object, message: str) -> None:
 qInstallMessageHandler(on_message)
 app = QGuiApplication(["render", "-style", "FluentWinUI3"])
 app.styleHints().setColorScheme(Qt.ColorScheme.Dark if case.get("scheme", "dark") == "dark" else Qt.ColorScheme.Light)
+# Windows' accent color, which themes read through SystemPalette: the same on every PC, so results repeat
+palette = app.palette()
+palette.setColor(QPalette.ColorRole.Accent, QColor(case.get("accent", "#0078D4")))
+app.setPalette(palette)
 register_qml_types()
 engine = QQmlEngine()
 blocked: list[str] = []
@@ -269,6 +278,12 @@ def descendants(item: QQuickItem):
         yield from descendants(child)
 
 
+def type_name(item: QObject) -> str:
+    """The item's QML type, such as CheckBox, without Qt's prefixes and suffixes."""
+    name = re.sub(r"_QML(TYPE)?_\d+$", "", item.metaObject().className())
+    return re.sub(r"^QQuick", "", name)
+
+
 def design_problems(window: QQuickWindow) -> list[dict]:
     """Text cut off without a tooltip, icon-only buttons without a tooltip, and check boxes or switches without text or
     an accessible name."""
@@ -288,11 +303,129 @@ def design_problems(window: QQuickWindow) -> list[dict]:
             # so a name for screen readers is enough
             if item.property("checkable"):
                 if not attached(item, "Accessible.name") and not has_tooltip(item, 1):
-                    problems.append({"kind": "unnamed toggle", "text": meta.className(), "at": spot})
+                    problems.append({"kind": "unnamed toggle", "text": type_name(item), "at": spot})
             elif not has_tooltip(item, 1):
-                problems.append({"kind": "icon button", "text": attached(item, "Accessible.name") or meta.className(),
+                problems.append({"kind": "icon button", "text": attached(item, "Accessible.name") or type_name(item),
                                  "at": spot})
     return problems
+
+
+BACKDROPS = {"black": (0, 0, 0), "grey": (128, 128, 128), "white": (255, 255, 255)}
+
+
+def luminance(rgb: tuple[float, float, float]) -> float:
+    """WCAG relative luminance of an sRGB color, 0 to 255 a channel."""
+    def channel(value: float) -> float:
+        value /= 255
+        return value / 12.92 if value <= 0.04045 else ((value + 0.055) / 1.055) ** 2.4
+    red, green, blue = rgb
+    return 0.2126 * channel(red) + 0.7152 * channel(green) + 0.0722 * channel(blue)
+
+
+def contrast_ratio(first: tuple, second: tuple) -> float:
+    light, dark = sorted((luminance(first), luminance(second)), reverse=True)
+    return (light + 0.05) / (dark + 0.05)
+
+
+def blend(top: tuple, alpha: float, under: tuple) -> tuple:
+    return tuple(t * alpha + u * (1 - alpha) for t, u in zip(top, under))
+
+
+def visible_area(item: QQuickItem) -> QRectF:
+    """The item's rectangle in the window, cut to every parent that clips, such as a list's viewport."""
+    area = item.mapRectToScene(QRectF(0, 0, item.width(), item.height()))
+    parent = item.parentItem()
+    while parent is not None:
+        if parent.clip():
+            area = area.intersected(parent.mapRectToScene(QRectF(0, 0, parent.width(), parent.height())))
+        parent = parent.parentItem()
+    return area
+
+
+def effective_opacity(item: QQuickItem) -> float:
+    opacity = 1.0
+    current: QQuickItem | None = item
+    while current is not None:
+        opacity *= current.opacity()
+        current = current.parentItem()
+    return opacity
+
+
+def is_large(font) -> bool:
+    """WCAG's large text: 24 px, or 18.66 px and bold."""
+    pixels = font.pixelSize() if font.pixelSize() > 0 else font.pointSizeF() * 96 / 72
+    return pixels >= 24 or (pixels >= 18.66 and font.weight() >= 700)
+
+
+def contrast_findings(window: QQuickWindow, image) -> list[dict]:
+    """Each visible text's contrast against the most common color behind it.
+
+    "ratio" treats that color as opaque: what the addon chose, whatever the theme lets through from the desktop.
+    "over" puts it over a black, grey and white desktop, which differs only where the theme is see-through."""
+    image = image.convertToFormat(image.Format.Format_ARGB32)
+    width, height, stride = image.width(), image.height(), image.bytesPerLine()
+    # One 32-bit value a pixel, 0xAARRGGBB, so Counter counts them in C
+    pixels = memoryview(image.constBits().asstring(image.sizeInBytes())).cast("I")
+    row_length = stride // 4
+    ratio = window.devicePixelRatio()
+    findings = []
+    for item in descendants(window.contentItem()):
+        meta = item.metaObject()
+        if not all(meta.indexOfProperty(name) >= 0 for name in ("text", "color", "font", "contentWidth")):
+            continue
+        text = item.property("text")
+        if not isinstance(text, str) or not text.strip() or not on_screen(item):
+            continue
+        area = visible_area(item)
+        left, top = max(0, int(area.left() * ratio)), max(0, int(area.top() * ratio))
+        right, bottom = min(width, int(area.right() * ratio)), min(height, int(area.bottom() * ratio))
+        if right - left < 2 or bottom - top < 2:
+            continue
+        color = item.property("color")
+        alpha = color.alphaF() * effective_opacity(item)
+        text_rgb = (color.red(), color.green(), color.blue())
+        counts: Counter = Counter()
+        for y in range(top, bottom):
+            start = y * row_length
+            counts.update(pixels[start + left:start + right])
+        value = counts.most_common(1)[0][0]
+        behind = ((value >> 16) & 255, (value >> 8) & 255, value & 255, value >> 24)
+        opaque = behind[:3]
+        addon_ratio = round(contrast_ratio(blend(text_rgb, alpha, opaque), opaque), 2)
+        ratios = {}
+        for backdrop, rgb in BACKDROPS.items():
+            background = blend(opaque, behind[3] / 255, rgb)
+            ratios[backdrop] = round(contrast_ratio(blend(text_rgb, alpha, background), background), 2)
+        place = item.mapToScene(QPointF(0, 0))
+        exempt = ("disabled" if not item.isEnabled()
+                  else "placeholder" if "Placeholder" in meta.className() else "")
+        findings.append({"text": text if says_something(text) else "(icon)", "ratio": addon_ratio, "over": ratios,
+                         "see_through": behind[3] < 255,
+                         "color": color.name() + ("" if alpha > 0.995 else f" at {round(alpha * 100)}%"),
+                         "behind": "#%02x%02x%02x" % behind[:3],
+                         "large": is_large(item.property("font")), "exempt": exempt,
+                         "at": [round(place.x()), round(place.y())]})
+    return findings
+
+
+def contrast_failures(where: str, findings: list[dict], theme_check: bool) -> tuple[list[str], list[str]]:
+    """The addon's failures, and notes on what a see-through theme does to them. With theme_check, the notes fail."""
+    failures, notes = [], []
+    for finding in findings:
+        needed = 3.0 if finding["large"] else 4.5
+        if finding["exempt"]:
+            continue
+        label = f"{where}: \"{finding['text'][:40]}\" at {finding['at']}"
+        if finding["ratio"] < needed:
+            failures.append(f"{label} has contrast {finding['ratio']}:1, needs {needed}:1 ({finding['color']} on "
+                            f"{finding['behind']})")
+            continue
+        worst = min(finding["over"], key=finding["over"].get)
+        if finding["see_through"] and finding["over"][worst] < needed:
+            note = (f"{label} drops to {finding['over'][worst]}:1 over a {worst} desktop, needs {needed}:1: the "
+                    "theme's background is see-through")
+            (failures if theme_check else notes).append(note)
+    return failures, notes
 
 
 def create(path: Path, properties: dict, settings: dict | None = None) -> QObject:
@@ -364,6 +497,7 @@ Window {
 }
 """, encoding="utf-8")
 theme_id = case.get("theme", "default")
+theme_check = bool(case.get("theme-check", False))
 theme = create(config / "DefaultTheme.qml" if theme_id == "default" else main_file(folders[theme_id], theme_id), {})
 bar_window = create(config / "StandInBar.qml", {"theme": theme, "edge": edge})
 bar = bar_window.findChild(QQuickItem, "bar")
@@ -380,7 +514,9 @@ for addon_id in case.get("widgets", []):
         widget.setHeight(bar_window.property("thickness"))
     widgets[addon_id] = widget
 wait(1500)
-bar_window.grabWindow().save(str(out / f"{name}-bar.png"))
+bar_image = bar_window.grabWindow()
+bar_image.save(str(out / f"{name}-bar.png"))
+bar_contrast = contrast_findings(bar_window, bar_image)
 
 report: dict = {"name": name, "pictures": [f"{name}-bar.png"]}
 opened = case.get("open")
@@ -427,6 +563,11 @@ if opened:
         image = window.grabWindow()
         image.save(str(out / picture))
         report["pictures"].append(picture)
+        findings = contrast_findings(window, image)
+        report.setdefault("contrast", []).extend(dict(finding, window=f"popup {number}") for finding in findings)
+        found, noted = contrast_failures(f"popup {number}", findings, theme_check)
+        failures.extend(found)
+        report.setdefault("notes", []).extend(noted)
         # The window is larger than the popup, with a clear margin, so the popup is where the pixels are
         visible = visible_rect(image, window.devicePixelRatio()).translated(window.geometry().topLeft())
         report.setdefault("popups", []).append({"x": visible.x(), "y": visible.y(), "width": visible.width(),
@@ -442,6 +583,11 @@ if opened:
                             "leaves the screen")
         elif visible.intersects(bar_window.geometry()):
             failures.append(f"popup {number} covers the bar")
+
+report.setdefault("contrast", []).extend(dict(finding, window="bar") for finding in bar_contrast)
+found, noted = contrast_failures("bar", bar_contrast, theme_check)
+failures.extend(found)
+report.setdefault("notes", []).extend(noted)
 
 for check in case.get("expect", []):
     widget = widgets[check["widget"]]

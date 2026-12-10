@@ -1,0 +1,7 @@
+{
+  "id": "test.checks",
+  "name": "Checks",
+  "type": "widget",
+  "version": 1,
+  "description": "A widget built to fail each of render.py's checks, for tests/self_test.py"
+}

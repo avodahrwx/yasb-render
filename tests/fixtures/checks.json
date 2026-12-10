@@ -1,0 +1,8 @@
+{
+  "name": "self-test",
+  "addons": { "test.checks": "test.checks" },
+  "widgets": ["test.checks"],
+  "open": "test.checks",
+  "scheme": "light",
+  "wait": 1500
+}

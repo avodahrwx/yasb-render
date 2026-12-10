@@ -49,6 +49,9 @@ python plugins/render/skills/yasb-render/scripts/run_cases.py --yasb <YASB> --ca
 The case format is described at the top of [render.py](plugins/render/skills/yasb-render/scripts/render.py), and the
 [skill](plugins/render/skills/yasb-render/SKILL.md) explains which conditions to cover and how to fake requirements.
 
+`tests/self_test.py --yasb <YASB>` renders a widget built to fail each check, and fails itself when a check stops
+firing.
+
 The bar and the popups are real windows, so they show on the screen while the cases run. Everything else happens in
 a temporary folder: nothing of yours is read or written.
 
