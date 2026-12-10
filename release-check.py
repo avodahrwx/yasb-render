@@ -8,7 +8,9 @@ under both themes and both color schemes, on a top bar at 100% and loaded under 
 variant then runs on the bottom, left and right edges, at 150% and 200%, and at revision 0. --full runs every
 variant under every combination instead.
 
-It writes out/report.html, with every picture by addon and the failed cases first, and exits 1 when any case failed.
+Each run goes in out/runs/<date and time>, and out/latest.html opens its report. Only cases with a failure, a note or
+a changed picture keep their pictures. --save-baseline 2026-12-10 also keeps every picture in out/baselines/2026-12-10,
+and later runs compare with the newest baseline, or the one --baseline names. It exits 1 when any case failed.
 The popups open as real windows, so they show on the screen while it runs. Fake scripts stand in for drives.ps1 and
 displays.ps1, and fake servers for LibreHardwareMonitor and the task services, so nothing on the PC changes.
 """
@@ -274,14 +276,25 @@ def main() -> int:
     parser.add_argument("--yasb", required=True, help="YASB's repository with its packages installed")
     parser.add_argument("--only", default="", help="addons to run, such as drives,prefs")
     parser.add_argument("--full", action="store_true", help="every variant under every combination")
-    parser.add_argument("--out", default=str(HERE / "out"), help="the folder for the pictures and the report")
+    parser.add_argument("--out", default=str(HERE / "out"), help="the folder for runs and baselines")
+    parser.add_argument("--baseline", help="the baseline to compare with, such as 2026-12-10; the newest when left out")
+    parser.add_argument("--save-baseline", metavar="NAME", help="keep every picture of this run as a baseline")
+    parser.add_argument("--keep-all", action="store_true", help="keep the pictures of cases with nothing flagged")
     args = parser.parse_args()
     out = Path(args.out).resolve()
-    out.mkdir(parents=True, exist_ok=True)
-    cases_dir = out / "cases"
-    fixtures = out / "fixtures"
-    cases_dir.mkdir(exist_ok=True)
-    fixtures.mkdir(exist_ok=True)
+    run = out / "runs" / datetime.datetime.now().strftime("%Y-%m-%d-%H%M%S")
+    cases_dir = run / "cases"
+    fixtures = run / "fixtures"
+    cases_dir.mkdir(parents=True)
+    fixtures.mkdir()
+    baselines = out / "baselines"
+    if args.baseline:
+        baseline = baselines / args.baseline
+        if not baseline.is_dir():
+            parser.error(f"no baseline {args.baseline} in {baselines}")
+    else:
+        saved = sorted(folder for folder in baselines.glob("*") if folder.is_dir()) if baselines.is_dir() else []
+        baseline = saved[-1] if saved else None
     chosen = [name for name in args.only.split(",") if name] or None
     cases = []
     for addon, matrix in matrices(fixtures).items():
@@ -291,7 +304,15 @@ def main() -> int:
             path = cases_dir / f"{case['name']}.json"
             path.write_text(json.dumps(case, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
             cases.append(path)
-    failed = run_all(Path(args.yasb).resolve(), cases, out, "Release check")
+    if baseline:
+        print(f"Comparing with the baseline {baseline.name}")
+    failed = run_all(Path(args.yasb).resolve(), cases, run, "Release check", baseline=baseline,
+                     save_baseline=baselines / args.save_baseline if args.save_baseline else None,
+                     keep_all=args.keep_all)
+    # out/latest.html opens the newest run's report
+    (out / "latest.html").write_text(
+        f"<!DOCTYPE html><meta http-equiv='refresh' content='0; url=runs/{run.name}/report.html'>\n",
+        encoding="utf-8")
     return 1 if failed else 0
 
 

@@ -55,6 +55,7 @@ parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
 parser.add_argument("--yasb", required=True, help="YASB's repository with its packages installed, or its install folder")
 parser.add_argument("--case", required=True, help="the case file")
 parser.add_argument("--out", required=True, help="the folder for the pictures and the report")
+parser.add_argument("--baseline", help="a folder of earlier pictures to compare with, such as a release's")
 args = parser.parse_args()
 
 case_file = Path(args.case).resolve()
@@ -80,7 +81,7 @@ sys.path.insert(0, str(yasb / "src" if (yasb / "src").is_dir() else yasb))
 from PyQt6.QtCore import (  # noqa: E402
     QEventLoop, QObject, QPointF, QRect, QRectF, Qt, QTimer, QUrl, qInstallMessageHandler,
 )
-from PyQt6.QtGui import QColor, QGuiApplication, QPalette  # noqa: E402
+from PyQt6.QtGui import QColor, QGuiApplication, QImage, QPainter, QPalette  # noqa: E402
 from PyQt6.QtNetwork import QNetworkAccessManager, QNetworkRequest  # noqa: E402
 from PyQt6.QtQml import QQmlComponent, QQmlEngine, QQmlExpression, QQmlNetworkAccessManagerFactory  # noqa: E402
 from PyQt6.QtQuick import QQuickItem, QQuickWindow  # noqa: E402
@@ -428,6 +429,43 @@ def contrast_failures(where: str, findings: list[dict], theme_check: bool) -> tu
     return failures, notes
 
 
+def compare(picture: str) -> dict | None:
+    """How a picture differs from the baseline's picture of the same name: None when it doesn't, or there's none.
+
+    A pixel counts as changed when a channel moved by more than 16 of 255, so antialiasing noise doesn't; a picture
+    counts as changed when more than 0.05% of its pixels did, or its size did. The changed pixels are drawn in
+    magenta over a faded copy, as <picture>-diff.png."""
+    before_file = Path(args.baseline) / picture
+    if not before_file.is_file():
+        return {"picture": picture, "change": "new"}
+    before = QImage(str(before_file)).convertToFormat(QImage.Format.Format_ARGB32)
+    after = QImage(str(out / picture)).convertToFormat(QImage.Format.Format_ARGB32)
+    if before.size() != after.size():
+        return {"picture": picture, "change": f"size {before.width()}x{before.height()} to "
+                                              f"{after.width()}x{after.height()}"}
+    old = memoryview(before.constBits().asstring(before.sizeInBytes())).cast("I")
+    new = memoryview(after.constBits().asstring(after.sizeInBytes())).cast("I")
+    if old == new:
+        return None
+    row_length = after.bytesPerLine() // 4
+    changed = []
+    for index, (a, b) in enumerate(zip(old, new)):
+        if a != b and any(abs(((a >> shift) & 255) - ((b >> shift) & 255)) > 16 for shift in (0, 8, 16, 24)):
+            changed.append(index)
+    share = len(changed) / (after.width() * after.height())
+    if share <= 0.0005:
+        return None
+    diff = after.copy()
+    painter = QPainter(diff)
+    painter.fillRect(diff.rect(), QColor(255, 255, 255, 170))
+    painter.end()
+    for index in changed:
+        diff.setPixelColor(index % row_length, index // row_length, QColor(255, 0, 255))
+    diff_name = picture.replace(".png", "-diff.png")
+    diff.save(str(out / diff_name))
+    return {"picture": picture, "change": f"{share:.2%} of pixels", "diff": diff_name}
+
+
 def create(path: Path, properties: dict, settings: dict | None = None) -> QObject:
     """Creates a file's root object, with its settings set before Component.onCompleted runs."""
     component = QQmlComponent(engine, url_of(path))
@@ -600,6 +638,12 @@ for check in case.get("expect", []):
 
 addon_paths = [str(folder) for folder in folders.values()] + [QUrl.fromLocalFile(str(f)).toString()
                                                               for f in folders.values()]
+if args.baseline:
+    for picture in report["pictures"]:
+        difference = compare(picture)
+        if difference:
+            report.setdefault("changed", []).append(difference)
+
 report["warnings"] = [message for message in messages if any(path in message for path in addon_paths)]
 allowed = [re.compile(pattern) for pattern in case.get("allow", [])]
 failures.extend(f"warning: {message}" for message in report["warnings"]

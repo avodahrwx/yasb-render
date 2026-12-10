@@ -66,8 +66,12 @@ python release-check.py --yasb <YASB repository>
 
 Each addon's requirements and states run under both themes and both modes, then its first case on every bar edge, at
 150% and 200%, and on a fresh start. `--full` runs every combination, and `--only drives,prefs` some of the addons.
+
+Each run goes in `out/runs/<date and time>`, and `out/latest.html` opens its report. Only cases with something to
+look at keep their pictures. At a release, `--save-baseline <name>` keeps the whole run in `out/baselines/<name>`, and
+later runs flag every picture that changed from the newest baseline. `out` isn't committed.
 Fake scripts stand in for `drives.ps1` and `displays.ps1`, and fake servers for LibreHardwareMonitor and the task
-services. The report is `out/report.html`.
+services.
 
 The design is in [docs/specs](docs/specs).
 

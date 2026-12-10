@@ -33,6 +33,12 @@ cases first:
 python scripts/run_cases.py --yasb <YASB repository or install folder> --cases <folder> --out <folder>
 ```
 
+Only cases with a failure, a note or a changed picture keep their pictures; the report lists the rest by name.
+`--keep-all` keeps every picture. Before a release, add `--save-baseline <folder>` to keep the whole run as a
+baseline. Later runs with `--baseline <folder>` flag each picture that changed, with the baseline's picture and the
+changed pixels in magenta beside it, so a change nobody meant to make shows up even when every check passes. A
+picture that shows the date or time changes every day; expect those.
+
 The bar and the popups are real windows, so they show on the screen while cases run. Tell the user before you start.
 
 ## 1. Write the cases
