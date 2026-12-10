@@ -105,7 +105,18 @@ Generate fixtures that hold times relative to now, such as a deadline, when the 
 Each case fails on its own when a QML warning names one of the addon's files, the popup doesn't open, it shows
 nothing, it leaves the screen, it covers the bar, or the addon asks for anything but this PC: those requests are
 turned away, so a missed fake shows up as a failure instead of reaching a real service. When a case expects a
-warning, such as one about a broken file, list it in `allow` as a regular expression. Add the addon's own checks with `expect`: a QML expression in the
+warning, such as one about a broken file, list it in `allow` as a regular expression.
+
+It also fails on three things users run into, in every window the popup opens:
+
+- Text that's cut off, with no tooltip on it or on a parent up to four levels up. Someone with longer names than
+  yours sees "Fabrikam Ultra…" and has no way to read the rest. Give the text room first, by wrapping it, a wider
+  popup or a layout where long names fit, and add a tooltip with the whole text where it still can't fit.
+- A button with only an icon, including an icon-font glyph as its text, and no tooltip. A mouse user can't tell
+  what it does: `Accessible.name` is for screen readers, so add `ToolTip.text` too.
+- A check box or switch with no text and no `Accessible.name`.
+
+A tooltip counts when the item or a parent has `ToolTip.text`, or a child whose type name contains "tooltip". Add the addon's own checks with `expect`: a QML expression in the
 widget's scope and the value it should have:
 
 ```json
@@ -122,6 +133,10 @@ each ask:
 - Is anything cut off, overlapping, or touching an edge it shouldn't?
 - Do spacing and corners match the rest of the popup and the theme?
 - Does the popup open next to the widget and away from the bar?
+- Would longer names, more items or another language fit? Fake the longest names users are likely to have.
+- Does every control that shows only an icon say what it does on hover?
+- Does the bar button's tooltip tell the user something they can't see on the bar, such as what's next or what's
+  wrong, rather than repeat the widget's name?
 
 Report what you find with the case names, fix the addon, and run the cases again until they pass and look right.
 

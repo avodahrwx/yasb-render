@@ -6,8 +6,8 @@
     "name": "avodahrwx",
     "url": "https://github.com/avodahrwx"
   },
-  "homepage": "https://github.com/avodahrwx/yasb-addons-battery",
-  "repository": "https://github.com/avodahrwx/yasb-addons-battery",
+  "homepage": "https://github.com/avodahrwx/yasb-render",
+  "repository": "https://github.com/avodahrwx/yasb-render",
   "license": "MIT",
   "keywords": ["yasb", "qml", "testing", "screenshots", "windows", "status-bar"]
 }

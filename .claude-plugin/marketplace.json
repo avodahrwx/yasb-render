@@ -1,5 +1,5 @@
 {
-  "name": "yasb-addons-battery",
+  "name": "yasb-render",
   "description": "An Agent Skill that renders YASB 3 addons under every condition their users have, and checks them",
   "owner": {
     "name": "avodahrwx",

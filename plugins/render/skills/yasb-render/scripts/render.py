@@ -218,6 +218,83 @@ def visible_rect(image, ratio: float) -> QRect:
                  round((bottom - top + 1) / ratio))
 
 
+TOOLTIP_CLASS = re.compile(r"tool_?tip", re.IGNORECASE)
+
+
+def attached(item: QObject, expression: str) -> str:
+    """An attached property such as ToolTip.text, read in the item's own file, or "" when there's none."""
+    context = engine.contextForObject(item)
+    if context is None:
+        return ""
+    evaluated = QQmlExpression(context, item, expression)
+    value, _ = evaluated.evaluate()
+    return value if isinstance(value, str) and not evaluated.hasError() else ""
+
+
+def has_tooltip(item: QQuickItem, levels: int = 4) -> bool:
+    """Whether the item, or one of its parents up to levels above it, shows a tooltip with text."""
+    current: QQuickItem | None = item
+    for _ in range(levels + 1):
+        if current is None:
+            return False
+        if attached(current, "ToolTip.text"):
+            return True
+        for child in current.children():
+            if TOOLTIP_CLASS.search(child.metaObject().className()) and child.property("text"):
+                return True
+        current = current.parentItem()
+    return False
+
+
+def says_something(text: object) -> bool:
+    """Whether a button's text has words, not only icon-font glyphs, which sit in Unicode's private use areas."""
+    if not isinstance(text, str):
+        return False
+    return any(not (0xE000 <= ord(char) <= 0xF8FF or ord(char) >= 0xF0000) for char in text if not char.isspace())
+
+
+def on_screen(item: QQuickItem) -> bool:
+    """Visible and not see-through, here and in every parent."""
+    current: QQuickItem | None = item
+    while current is not None:
+        if not current.isVisible() or current.opacity() == 0:
+            return False
+        current = current.parentItem()
+    return True
+
+
+def descendants(item: QQuickItem):
+    for child in item.childItems():
+        yield child
+        yield from descendants(child)
+
+
+def design_problems(window: QQuickWindow) -> list[dict]:
+    """Text cut off without a tooltip, icon-only buttons without a tooltip, and check boxes or switches without text or
+    an accessible name."""
+    problems = []
+    for item in descendants(window.contentItem()):
+        if not on_screen(item):
+            continue
+        meta = item.metaObject()
+        where = item.mapToScene(QPointF(0, 0))
+        spot = [round(where.x()), round(where.y())]
+        if meta.indexOfProperty("truncated") >= 0 and item.property("truncated") and item.property("text"):
+            if not has_tooltip(item):
+                problems.append({"kind": "cut off", "text": item.property("text"), "at": spot})
+        elif meta.indexOfProperty("checkable") >= 0 and meta.indexOfProperty("pressed") >= 0 \
+                and not says_something(item.property("text")):
+            # A button with only an icon says what it does on hover; a check box or switch sits by its own label,
+            # so a name for screen readers is enough
+            if item.property("checkable"):
+                if not attached(item, "Accessible.name") and not has_tooltip(item, 1):
+                    problems.append({"kind": "unnamed toggle", "text": meta.className(), "at": spot})
+            elif not has_tooltip(item, 1):
+                problems.append({"kind": "icon button", "text": attached(item, "Accessible.name") or meta.className(),
+                                 "at": spot})
+    return problems
+
+
 def create(path: Path, properties: dict, settings: dict | None = None) -> QObject:
     """Creates a file's root object, with its settings set before Component.onCompleted runs."""
     component = QQmlComponent(engine, url_of(path))
@@ -337,6 +414,16 @@ if opened:
         failures.append(f"{opened}'s popup didn't open")
     for number, window in enumerate(shown, 1):
         picture = f"{name}-popup{'' if len(shown) == 1 else number}.png"
+        for problem in design_problems(window):
+            report.setdefault("design", []).append(problem)
+            if problem["kind"] == "cut off":
+                failures.append(f"popup {number} cuts off \"{problem['text']}\" at {problem['at']} with no tooltip")
+            elif problem["kind"] == "icon button":
+                failures.append(f"popup {number} has an icon-only button \"{problem['text']}\" at {problem['at']} "
+                                "with no tooltip")
+            else:
+                failures.append(f"popup {number} has a {problem['text']} at {problem['at']} with no text, tooltip "
+                                "or Accessible.name")
         image = window.grabWindow()
         image.save(str(out / picture))
         report["pictures"].append(picture)

@@ -1,4 +1,4 @@
-# Spec: a render battery for YASB 3 addons
+# Spec: yasb-render, rendering YASB 3 addons under every condition
 
 Date: 2026-12-10. Status: approved 2026-12-10, built.
 
@@ -14,7 +14,7 @@ every combination needs to be seen before a release.
 
 - Render every popup of Prefs, Displays, Drives and Tasks under every combination that matters, check each, and build
   picture sheets for review. Run it once before any release.
-- Fake every requirement, so the battery never touches the real system: no display switches, no real network calls,
+- Fake every requirement, so the release check never touches the real system: no display switches, no real network calls,
   no files outside a temporary folder.
 - Keep the renderer generic, so any YASB 3 author can use it on their own addon through a skill, and so it could later
   join amnweb's `yasb` skill next to `check.py`.
@@ -67,7 +67,7 @@ What it does:
 
 The popups open as real windows, so they show on screen for a moment while each case runs.
 
-### 2. Our battery: specific
+### 2. Our release check: specific
 
 A matrix file per addon lists the conditions that matter for it. The runner expands each into cases, renders them,
 checks them, and writes a report with one picture sheet per addon.
@@ -121,12 +121,12 @@ plugins/render/skills/yasb-render/   the skill, which other authors install
   scripts/render.py                  the generic renderer: one case
   scripts/run_cases.py               runs a folder of cases and writes report.html
   assets/print-json.ps1              the fake that stands in for an addon's script
-battery.py                           our matrices, in Python, since some fixtures hold times relative to now
+release-check.py                     our matrices, in Python, since some fixtures hold times relative to now
 .claude-plugin/marketplace.json      so Claude Code can install the skill
 docs/specs/                          this spec
 ```
 
-The renderer lives in the skill, so the skill carries everything it needs; the battery calls it from there.
+The renderer lives in the skill, so the skill carries everything it needs; the release check calls it from there.
 
 ## Known gaps to look for
 
@@ -138,6 +138,12 @@ The renderer lives in the skill, so the skill carries everything it needs; the b
 
 1. The repository is public, so the skill and its scripts help other authors.
 2. Tasks gets a `serviceAddress` setting, kept out of Prefs so a hand-edited settings file can't send the token
-   elsewhere. The battery fakes a working service with it.
+   elsewhere. The release check fakes a working service with it.
 3. Once the renderer has proven itself here, offer it to amnweb for his `yasb` skill, along with the `yasb-render`
    skill.
+4. The repository is named yasb-render, after the skill: "yasb-addons-battery" read as a battery widget. Our own
+   cases run from release-check.py.
+5. The renderer checks what it can of good design: cut-off text needs a tooltip, an icon-only button needs a
+   tooltip, and a check box or switch without text needs an accessible name. The rest, such as whether a tooltip
+   says something useful, is in the skill's questions for every picture. Broader design rules belong in amnweb's
+   yasb skill, which covers writing the addon.

@@ -1,6 +1,6 @@
 """Renders Prefs, Displays, Drives and Tasks under every condition that matters, and writes a report.
 
-    python battery.py --yasb <YASB checkout or install folder> [--only drives,prefs] [--full] [--out out]
+    python release-check.py --yasb <YASB checkout or install folder> [--only drives,prefs] [--full] [--out out]
 
 The addon repositories sit next to this one: yasb-addons-prefs, yasb-addons-displays, yasb-addons-drives,
 yasb-addons-tasks, and catelier for the Purrlescence theme. Each addon's variants, its requirements and states, run
@@ -291,7 +291,7 @@ def main() -> int:
             path = cases_dir / f"{case['name']}.json"
             path.write_text(json.dumps(case, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
             cases.append(path)
-    failed = run_all(Path(args.yasb).resolve(), cases, out, "YASB addons battery")
+    failed = run_all(Path(args.yasb).resolve(), cases, out, "Release check")
     return 1 if failed else 0
 
 

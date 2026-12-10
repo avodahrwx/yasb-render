@@ -1,4 +1,4 @@
-# YASB addons battery
+# yasb-render
 
 Renders [YASB](https://github.com/amnweb/yasb) 3 addons under the conditions their users have, checks them, and
 shows every picture: another theme, Windows light or dark mode, a bar on any edge of the screen, display scaling,
@@ -8,7 +8,7 @@ The `yasb-render` skill is for any YASB 3 author. It teaches an AI coding agent 
 whatever the addon reads from or changes, render them, and look at every picture. Its scripts work without an agent
 too.
 
-The battery is for my own addons: [Prefs](https://github.com/avodahrwx/yasb-addons-prefs),
+The release check is for my own addons: [Prefs](https://github.com/avodahrwx/yasb-addons-prefs),
 [Displays](https://github.com/avodahrwx/yasb-addons-displays), [Drives](https://github.com/avodahrwx/yasb-addons-drives)
 and [Tasks](https://github.com/avodahrwx/yasb-addons-tasks). I run it before every release.
 
@@ -20,8 +20,8 @@ itself.
 In Claude Code:
 
 ```
-/plugin marketplace add avodahrwx/yasb-addons-battery
-/plugin install render@yasb-addons-battery
+/plugin marketplace add avodahrwx/yasb-render
+/plugin install render@yasb-render
 ```
 
 For another agent, copy the [`plugins/render/skills/yasb-render`](plugins/render/skills/yasb-render) folder into its
@@ -52,13 +52,13 @@ The case format is described at the top of [render.py](plugins/render/skills/yas
 The bar and the popups are real windows, so they show on the screen while the cases run. Everything else happens in
 a temporary folder: nothing of yours is read or written.
 
-## The battery
+## The release check
 
 With the addon repositories, and [Catelier](https://github.com/avodahrwx/catelier) for its theme, checked out next to
 this one:
 
 ```powershell
-python battery.py --yasb <YASB repository>
+python release-check.py --yasb <YASB repository>
 ```
 
 Each addon's requirements and states run under both themes and both modes, then its first case on every bar edge, at
