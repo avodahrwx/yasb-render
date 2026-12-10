@@ -12,6 +12,8 @@ The release check is for my own addons: [Prefs](https://github.com/avodahrwx/yas
 [Displays](https://github.com/avodahrwx/yasb-addons-displays), [Drives](https://github.com/avodahrwx/yasb-addons-drives)
 and [Tasks](https://github.com/avodahrwx/yasb-addons-tasks). I run it before every release.
 
+[CHECKS.md](CHECKS.md) lists every check, what makes it fail, and which ones need `--full`.
+
 ## The yasb-render skill
 
 Install it next to amnweb's [`yasb` skill](https://github.com/amnweb/yasb-skills), which covers writing the addon
@@ -53,8 +55,9 @@ The case format is described at the top of [render.py](plugins/render/skills/yas
 `tests/self_test.py --yasb <YASB>` renders a widget built to fail each check, and fails itself when a check stops
 firing.
 
-The bar and the popups are real windows, so they show on the screen while the cases run. Everything else happens in
-a temporary folder: nothing of yours is read or written.
+The bar and the popups are real windows, so they show on the screen while the cases run, and a key you press
+meanwhile can land in them. `run_cases.py` asks before it starts (`--yes` skips the question), and says when you can
+use the keyboard and mouse again. Everything else happens in a temporary folder: nothing of yours is read or written.
 
 ## The release check
 

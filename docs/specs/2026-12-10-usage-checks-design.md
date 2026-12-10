@@ -1,6 +1,6 @@
 # Spec: usability and YASB usage checks in yasb-render
 
-Written 2026-12-10. Status: agreed in principle; the decisions at the end are open.
+Written 2026-12-10. Status: agreed 2026-12-10, not built yet. The decisions are at the end.
 
 ## Why
 
@@ -133,7 +133,8 @@ expect with `expect`, which runs again after the reload).
 2. Check 7 (click again), then check 9 (idle, popup closed), then check 8 (remove), then check 12 (reload, open,
    `expect` again). Check 10 compares the folder last. Check 6 and check 11 are run_cases.py's, across cases.
 
-Steps after the pictures add about 15 seconds a case. A new flag, `--quick`, skips them.
+Steps after the pictures (checks 7, 8, 9 and 12) add about 15 seconds a case, so they run only with a new flag,
+`--full`, which release checks use. Without it, a run is quick: what authors run while working.
 
 ## Report
 
@@ -156,6 +157,7 @@ readable fixture must still trip nothing.
 
 ## Order of work
 
+0. `--full`, and CHECKS.md, which lists every check and whether it runs without `--full`.
 1. Check 10 (folder), check 7 (click again), check 8 (remove): small and certain.
 2. Check 9 (idle cost), with the `_start` wrapper; then check 11 (two bars), which uses the same counts.
 3. Checks 1, 3 and 5 (target size, spill, text size): measured on the tree render.py already walks.
@@ -166,10 +168,11 @@ readable fixture must still trip nothing.
 
 ## Decisions
 
-Open:
+Agreed 2026-12-10:
 
-1. Severity of `jump` and `small-text`: notes, as proposed, or failures?
-2. The idle budget's defaults: a helper or request every 30 s, timers no faster than 1 s.
-3. Whether `--quick` is the default for authors and the full run for releases, or the reverse.
-4. Whether check 6 needs a third render with another accent, to tell the accent's shades from fixed colors, if
-   exempting the accent's shades proves unreliable.
+1. `jump` and `small-text` are notes, not failures: some popups grow on purpose, and WCAG sets no minimum size.
+2. The idle budget's defaults: no helper run or request more often than every 30 seconds, no repeating timer faster
+   than 1 second, per 10 seconds measured; a case can set its own with `idle-budget`.
+3. Quick is the default: checks 7, 8, 9 and 12 run only with `--full`, which the release check passes.
+4. Check 6 exempts Windows' accent and its shades. A third render with another accent is added only if that proves
+   unreliable.
