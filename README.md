@@ -1,0 +1,74 @@
+# YASB addons battery
+
+Renders [YASB](https://github.com/amnweb/yasb) 3 addons under the conditions their users have, checks them, and
+shows every picture: another theme, Windows light or dark mode, a bar on any edge of the screen, display scaling,
+missing requirements, and states such as warnings and unsaved changes.
+
+It has two parts:
+
+- **The `yasb-render` skill,** for any YASB 3 author. It teaches an AI coding agent to write cases for an addon,
+  fake whatever the addon reads from or changes, render them, and look at every picture. Its scripts work without an
+  agent too.
+- **The battery** for my own addons: [Prefs](https://github.com/avodahrwx/yasb-addons-prefs),
+  [Displays](https://github.com/avodahrwx/yasb-addons-displays), [Drives](https://github.com/avodahrwx/yasb-addons-drives)
+  and [Tasks](https://github.com/avodahrwx/yasb-addons-tasks). I run it before every release.
+
+## The yasb-render skill
+
+Install it next to amnweb's [`yasb` skill](https://github.com/amnweb/yasb-skills), which covers writing the addon
+itself.
+
+In Claude Code:
+
+```
+/plugin marketplace add avodahrwx/yasb-addons-battery
+/plugin install render@yasb-addons-battery
+```
+
+For another agent, copy the [`plugins/render/skills/yasb-render`](plugins/render/skills/yasb-render) folder into its
+skills folder, next to the `yasb` skill.
+
+Then ask, for example, "render my widget in light and dark mode, on every bar edge, with and without its service".
+
+### Without an agent
+
+You need YASB's repository with its Python packages installed (`pip install -e <repo>`), or YASB's install folder and
+a Python with PyQt6, as the `yasb` skill's `check.py` does.
+
+Render one case:
+
+```powershell
+python plugins/render/skills/yasb-render/scripts/render.py --yasb <YASB> --case my-case.json --out out
+```
+
+Run a folder of cases and write `out/report.html`:
+
+```powershell
+python plugins/render/skills/yasb-render/scripts/run_cases.py --yasb <YASB> --cases cases --out out
+```
+
+The case format is described at the top of [render.py](plugins/render/skills/yasb-render/scripts/render.py), and the
+[skill](plugins/render/skills/yasb-render/SKILL.md) explains which conditions to cover and how to fake requirements.
+
+The bar and the popups are real windows, so they show on the screen while the cases run. Everything else happens in
+a temporary folder: nothing of yours is read or written.
+
+## The battery
+
+With the addon repositories, and [Catelier](https://github.com/avodahrwx/catelier) for its theme, checked out next to
+this one:
+
+```powershell
+python battery.py --yasb <YASB repository>
+```
+
+Each addon's requirements and states run under both themes and both modes, then its first case on every bar edge, at
+150% and 200%, and on a fresh start. `--full` runs every combination, and `--only drives,prefs` some of the addons.
+Fake scripts stand in for `drives.ps1` and `displays.ps1`, and fake servers for LibreHardwareMonitor and the task
+services. The report is `out/report.html`.
+
+The design is in [docs/specs](docs/specs).
+
+## License
+
+[MIT](LICENSE)

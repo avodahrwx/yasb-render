@@ -1,0 +1,15 @@
+{
+  "name": "yasb-addons-battery",
+  "description": "An Agent Skill that renders YASB 3 addons under every condition their users have, and checks them",
+  "owner": {
+    "name": "avodahrwx",
+    "url": "https://github.com/avodahrwx"
+  },
+  "plugins": [
+    {
+      "name": "render",
+      "source": "./plugins/render",
+      "description": "Render YASB 3 widgets, themes and layouts under every theme, mode, bar edge, scale and state"
+    }
+  ]
+}

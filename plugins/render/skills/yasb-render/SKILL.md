@@ -1,0 +1,133 @@
+---
+name: yasb-render
+description: Renders a YASB 3 widget, theme or layout and its popup under the conditions users have, such as another theme, Windows light or dark mode, a bar on any screen edge, display scaling, missing requirements and unusual states, then checks the result and shows every picture. Use before sharing or releasing a YASB addon, after changing how one looks, or when a user reports that it looks wrong somewhere. Use it with the yasb skill, which covers writing the addon itself.
+license: MIT
+compatibility: YASB 3 on Windows. Needs YASB's repository with its Python packages installed, or YASB's install folder with a Python that has PyQt6, as the yasb skill's check.py does.
+---
+
+# Render YASB 3 addons under every condition
+
+An addon that looks right on its author's bar can look wrong on someone else's: another theme, light mode, a bar on
+the left, 150% scaling, a missing program it reads from, a state the author never hit. This skill renders the addon's
+bar item and popup under each of those, checks what it can, and leaves pictures for you to look at.
+
+Write the addon itself by the `yasb` skill. Compile it with that skill's `check.py` first: this skill finds problems
+that only show when the addon runs.
+
+## How it works
+
+[scripts/render.py](scripts/render.py) renders one case:
+
+```
+python scripts/render.py --yasb <YASB repository or install folder> --case <case.json> --out <folder>
+```
+
+It lays out a temporary config folder and `%LOCALAPPDATA%`, installs the addons there, starts Qt as YASB does, puts
+a stand-in bar at the chosen screen edge, loads the widgets and opens the popup. It saves `<name>-bar.png` and
+`<name>-popup.png`, and writes `<name>.json` with any failures. Nothing of the user's is read or written.
+
+[scripts/run_cases.py](scripts/run_cases.py) runs every case in a folder and writes `report.html`, with the failed
+cases first:
+
+```
+python scripts/run_cases.py --yasb <YASB repository or install folder> --cases <folder> --out <folder>
+```
+
+The bar and the popups are real windows, so they show on the screen while cases run. Tell the user before you start.
+
+## 1. Write the cases
+
+A case is a JSON file. Paths in it are relative to the case file. The docstring at the top of `render.py` lists every
+key; these are the ones you'll use most:
+
+```json
+{
+  "name": "weather-no-network-light-left",
+  "addons": { "john.weather": "../../weather" },
+  "widgets": ["john.weather"],
+  "open": "john.weather",
+  "theme": "default",
+  "scheme": "light",
+  "edge": "left",
+  "scale": 1.5,
+  "revision": 1,
+  "settings": { "john.weather": { "apiUrl": "http://127.0.0.1:18090" } },
+  "serve": [{ "port": 18090, "status": 503, "routes": {} }],
+  "wait": 4000
+}
+```
+
+Cover each of these, and every combination that could interact:
+
+- **Themes:** YASB's default (`"default"`) and at least one other installed theme. Put the theme's folder in `addons`
+  and its id in `theme`.
+- **Windows' mode:** `"dark"` and `"light"`.
+- **Bar edges:** `"top"`, `"bottom"`, `"left"` and `"right"`. A popup has to open away from the bar on each.
+- **Scaling:** `1`, `1.5` and `2`.
+- **Revision:** keep `1`, how YASB loads a file after it changed while YASB ran, which is how every user installs. Add
+  one case with `0`, a fresh start.
+- **Requirements:** with and without each thing the addon reads from: a program, a web service, a token, another
+  addon. Fake each one, as below.
+- **States:** empty, one, many; warnings and errors; anything waiting for the user, like an unsaved change.
+
+Name each case after its conditions, so the report reads at a glance.
+
+## 2. Fake everything that touches the system
+
+A case must never change the user's PC or reach a real service.
+
+- **A script the addon runs,** such as a PowerShell file: swap it for
+  [assets/print-json.ps1](assets/print-json.ps1) with `replace`, and put the output it should print next to it as
+  `fake-output.json`. The real script never runs:
+
+  ```json
+  "replace": {
+    "john.drives/drives.ps1": "path/to/print-json.ps1",
+    "john.drives/fake-output.json": "fixtures/two-disks.json"
+  }
+  ```
+
+- **A web service or a local server:** run a fake one with `serve`, and point the addon at it through one of its
+  settings. Make sure the address reaches the addon before its first request: a request that goes out before then
+  is turned away and fails the case. Each route answers with a file; `"default"` answers anything else, and `status` sets the HTTP status, such
+  as 401 for a rejected token. If the address isn't a setting yet, add one to the addon, documented as being for
+  tests.
+- **A token or other environment variable:** set it in `env`, with a fake value.
+- **Data the addon keeps:** write it under the temporary root with `files`, such as
+  `"local/YASB/data/john.weather/cache.json"`.
+- **A state reached by using the popup:** run QML with `actions` after it opens, in the widget's own scope, such as
+  `"setValue(entries[0], true)"`.
+
+Generate fixtures that hold times relative to now, such as a deadline, when the cases are written.
+
+## 3. Check what can be checked
+
+Each case fails on its own when a QML warning names one of the addon's files, the popup doesn't open, it shows
+nothing, it leaves the screen, it covers the bar, or the addon asks for anything but this PC: those requests are
+turned away, so a missed fake shows up as a failure instead of reaching a real service. When a case expects a
+warning, such as one about a broken file, list it in `allow` as a regular expression. Add the addon's own checks with `expect`: a QML expression in the
+widget's scope and the value it should have:
+
+```json
+"expect": [{ "widget": "john.drives", "eval": "cards.children.length > 0", "equals": true }]
+```
+
+## 4. Look at every picture
+
+The checks can't see contrast, clipping, overlap or a color that's wrong for the theme. Open each picture, and for
+each ask:
+
+- Is every text readable against what's behind it, in both modes?
+- Does anything use a color the theme doesn't, such as white cards in a dark popup?
+- Is anything cut off, overlapping, or touching an edge it shouldn't?
+- Do spacing and corners match the rest of the popup and the theme?
+- Does the popup open next to the widget and away from the bar?
+
+Report what you find with the case names, fix the addon, and run the cases again until they pass and look right.
+
+## Limits
+
+- A real `BarBase` needs YASB's Python side, so the stand-in bar gives widgets only `theme` and `edge`, in a row or a
+  column, and each widget the bar's full thickness. `render.py` changes `required property BarBase bar` to an `Item`
+  in its temporary copy. A widget that uses more of the bar needs a case that checks it in YASB itself.
+- Windows decides the color scheme only for the whole app, so each case runs in its own process.
