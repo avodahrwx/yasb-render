@@ -72,7 +72,12 @@ python release-check.py --yasb <YASB repository>
 ```
 
 Each addon's requirements and states run under both themes and both modes, then its first case on every bar edge, at
-150% and 200%, and on a fresh start. `--full` runs every combination, and `--only drives,prefs` some of the addons.
+150% and 200%, and on a fresh start. Every case also runs the checks that [CHECKS.md](CHECKS.md) marks `--full`, so
+a run takes two to three hours. `--only drives,prefs` runs some of the addons.
+
+`--every-combination` runs every case under every theme, mode, bar edge, scale and fresh start: about 2,500 cases. That
+takes a day or more, and the bars and popups keep the screen busy the whole time, so start it when you're going away
+for the weekend. A release doesn't need it.
 
 Each run goes in `out/runs/<date and time>`, and `out/latest.html` opens its report. Only cases with something to
 look at keep their pictures. At a release, `--save-baseline <name>` keeps the whole run in `out/baselines/<name>`, and

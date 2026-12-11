@@ -1,12 +1,15 @@
 """Renders Prefs, Displays, Drives and Tasks under every condition that matters, and writes a report.
 
-    python release-check.py --yasb <YASB checkout or install folder> [--only drives,prefs] [--full] [--out out]
+    python release-check.py --yasb <YASB checkout or install folder> [--only drives,prefs] [--out out]
 
 The addon repositories sit next to this one: yasb-addons-prefs, yasb-addons-displays, yasb-addons-drives,
 yasb-addons-tasks, and catelier for the Purrlescence theme. Each addon's variants, its requirements and states, run
 under both themes and both color schemes, on a top bar at 100% and loaded under ?revision=1. Each addon's first
-variant then runs on the bottom, left and right edges, at 150% and 200%, and at revision 0. --full runs every
-variant under every combination instead.
+variant then runs on the bottom, left and right edges, at 150% and 200%, and at revision 0. Every case also runs
+the slower checks of run_cases.py --full, so a run takes two to three hours.
+
+--every-combination runs every variant under every theme, scheme, edge, scale and revision instead: about 2,500
+cases, which take a day or more with the screen in use the whole time. It's there for completeness, not for releases.
 
 Each run goes in out/runs/<date and time>, and out/latest.html opens its report. Only cases with a failure, a note or
 a changed picture keep their pictures. --save-baseline 2026-12-10 also keeps every picture in out/baselines/2026-12-10,
@@ -284,9 +287,9 @@ def case_for(addon: str, matrix: dict, variant: str, theme: str, scheme: str, ed
     return case
 
 
-def expand(addon: str, matrix: dict, full: bool) -> list[dict]:
+def expand(addon: str, matrix: dict, every: bool) -> list[dict]:
     variants = list(matrix["variants"])
-    if full:
+    if every:
         return [case_for(addon, matrix, *combo)
                 for combo in itertools.product(variants, THEMES, SCHEMES, EDGES, SCALES, [0, 1])]
     cases = [case_for(addon, matrix, variant, theme, scheme, "top", 1.0, 1)
@@ -315,7 +318,8 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--yasb", required=True, help="YASB's repository with its packages installed")
     parser.add_argument("--only", default="", help="addons to run, such as drives,prefs")
-    parser.add_argument("--full", action="store_true", help="every variant under every combination")
+    parser.add_argument("--every-combination", action="store_true",
+                        help="every variant under every combination: about 2,500 cases and a day or more")
     parser.add_argument("--out", default=str(HERE / "out"), help="the folder for runs and baselines")
     parser.add_argument("--baseline", help="the baseline to compare with, such as 2026-12-10; the newest when left out")
     parser.add_argument("--save-baseline", metavar="NAME", help="keep every picture of this run as a baseline")
@@ -340,7 +344,7 @@ def main() -> int:
     for addon, matrix in matrices(fixtures).items():
         if chosen and addon not in chosen:
             continue
-        for case in expand(addon, matrix, args.full):
+        for case in expand(addon, matrix, args.every_combination):
             path = cases_dir / f"{case['name']}.json"
             path.write_text(json.dumps(case, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
             cases.append(path)
