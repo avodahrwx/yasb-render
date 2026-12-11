@@ -177,6 +177,7 @@ def main() -> int:
     parser.add_argument("--baseline", help="a folder of earlier pictures to compare with")
     parser.add_argument("--save-baseline", help="a folder to copy every picture of this run to")
     parser.add_argument("--keep-all", action="store_true", help="keep the pictures of cases with nothing flagged")
+    parser.add_argument("--title", default="YASB render report", help="the report's title")
     parser.add_argument("--full", action="store_true",
                         help="also click each widget again, remove it and so on, after its pictures; for releases")
     parser.add_argument("--yes", action="store_true", help="start without asking; the user has already agreed")
@@ -189,7 +190,7 @@ def main() -> int:
         except (KeyboardInterrupt, EOFError):
             print("\nStopped; nothing was rendered.")
             return 2
-    failed = run_all(Path(args.yasb).resolve(), cases, Path(args.out).resolve(),
+    failed = run_all(Path(args.yasb).resolve(), cases, Path(args.out).resolve(), args.title,
                      baseline=Path(args.baseline).resolve() if args.baseline else None,
                      save_baseline=Path(args.save_baseline).resolve() if args.save_baseline else None,
                      keep_all=args.keep_all, full=args.full)

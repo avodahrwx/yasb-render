@@ -86,4 +86,4 @@ milliseconds, and helpers set to repeat no more often than every `interval` mill
 The kinds are the names render.py writes in each case's report: `popup`, `placement`, `network`, `qml-warning`,
 `expectation`, `case`, `contrast`, `see-through`, `cut-off`, `icon-button`, `unnamed-control`, `data-in-addon`,
 `reopen`, `left-behind`, `idle-cost`, `per-bar`, `small-target`, `too-tall`, `spill`, `jump`, `small-text`,
-`fixed-color`, `reload` and `changed`.
+`fixed-color`, `reload`, `skipped` and `changed`.

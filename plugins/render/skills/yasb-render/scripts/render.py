@@ -1242,7 +1242,8 @@ def reload_widgets() -> None:
 # should open it once; then remove the widget, as YASB does when it reloads one, which should leave nothing behind
 removal_warnings: list[str] = []
 if args.full and opened and shown and not already and pinned(widgets[opened]):
-    finding("reopen", "the popup is pinned open, so the --full steps were skipped", severity="note")
+    finding("skipped", "the popup is pinned open, as while changes wait to be saved, so the --full steps were "
+            "skipped", severity="note")
 elif args.full and opened and shown and not already:
     widget = widgets[opened]
     click_widget(widget)

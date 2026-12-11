@@ -178,6 +178,13 @@ KINDS: dict[str, dict[str, str]] = {
         "fix": "Run the helper once, in a pragma Singleton every bar's widget reads from, as YASB's guide for "
                "writing widgets shows.",
     },
+    "skipped": {
+        "title": "Steps that were skipped",
+        "means": "A check couldn't run in this test, such as the --full steps while a popup is pinned open on "
+                 "purpose. Nothing is wrong; the check just didn't happen here.",
+        "affects": "Nobody.",
+        "fix": "Nothing to fix. Another test without the pin covers those steps.",
+    },
     "see-through": {
         "title": "See-through theme: text can fade over some wallpapers",
         "means": "The theme lets the desktop show through the bar or popup. The text is fine on the theme's own "
