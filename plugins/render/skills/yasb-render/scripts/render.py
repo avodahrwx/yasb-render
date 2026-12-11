@@ -1168,6 +1168,119 @@ def measure_idle() -> None:
                 f"{command_text(process.settings['command'])[:200]}")
 
 
+def control_label(item: QQuickItem) -> str:
+    """A control's name for a finding: its text, its accessible name, or its type."""
+    text = item.property("text") if has_text(item) else ""
+    return (text if says_something(text) else "") or attached(item, "Accessible.name") or type_name(item)
+
+
+def region_changed(before, after, area: QRectF, ratio: float) -> bool:
+    """Whether any pixel in the area, and 4 px round it, differs between two pictures of a window."""
+    box = area.adjusted(-4, -4, 4, 4)
+    rect = QRectF(box.left() * ratio, box.top() * ratio, box.width() * ratio, box.height() * ratio).toAlignedRect()
+    rect = rect.intersected(before.rect()).intersected(after.rect())
+    return before.copy(rect) != after.copy(rect)
+
+
+def keyboard_check(window: QQuickWindow, where: str, picture: str) -> None:
+    """In an open popup: Tab must reach every control, a focused control should look focused, and Escape must close
+    the popup. Only controls count, so a popup that only shows information passes."""
+    controls = [item for item in descendants(window.contentItem())
+                if on_screen(item) and addon_item(item) and clickable(item)]
+    if not controls:
+        return
+    window.requestActivate()
+    wait(300)
+    ratio = window.devicePixelRatio()
+    reached: list[QQuickItem] = []
+    hidden: list[QQuickItem] = []
+    previous_image = window.grabWindow()
+    previous_focus: QQuickItem | None = None
+    first_focus = None
+    for _ in range(len(controls) * 2 + 10):
+        QTest.keyClick(window, Qt.Key.Key_Tab)
+        wait(120)
+        focus = window.activeFocusItem()
+        image = window.grabWindow()
+        if previous_focus is not None and any(previous_focus is item for item in reached[-1:]):
+            # The control that had focus should look different once focus has moved on
+            if not region_changed(previous_image, image, previous_focus.mapRectToScene(
+                    QRectF(0, 0, previous_focus.width(), previous_focus.height())), ratio):
+                hidden.append(previous_focus)
+        previous_focus, previous_image = None, image
+        if focus is None:
+            continue
+        pointer = sip.unwrapinstance(focus)
+        if first_focus == pointer:
+            break
+        first_focus = first_focus or pointer
+        owner = next((item for item in controls if item is focus or related(item, focus)), None)
+        if owner is not None:
+            if not any(owner is item for item in reached):
+                reached.append(owner)
+            previous_focus = owner
+    for item in controls:
+        if not any(item is other or related(item, other) for other in reached):
+            area = visible_area(item)
+            finding("keyboard", f"{where}: Tab never reaches \u201c{control_label(item)}\u201d", picture=picture,
+                    rect=[round(area.left()), round(area.top()), round(area.width()), round(area.height())],
+                    text=control_label(item), window=where)
+    for item in hidden[:3]:
+        area = visible_area(item)
+        finding("focus-visible", f"{where}: \u201c{control_label(item)}\u201d shows no sign of having the focus",
+                severity="note", picture=picture,
+                rect=[round(area.left()), round(area.top()), round(area.width()), round(area.height())],
+                text=control_label(item), window=where)
+    if not pinned(widgets[opened]):
+        QTest.keyClick(window, Qt.Key.Key_Escape)
+        wait(700)
+        if window.isVisible():
+            finding("keyboard", f"{where}: Escape doesn't close the popup", window=where)
+
+
+def keyboard_open_check(widget: QQuickItem) -> None:
+    """With the popup closed and the widget focused, Enter or Space should open it."""
+    for window in popup_windows():
+        window.hide()
+    wait(400)
+    for key in (Qt.Key.Key_Return, Qt.Key.Key_Space):
+        bar_window.requestActivate()
+        wait(200)
+        widget.forceActiveFocus()
+        QTest.keyClick(bar_window, key)
+        wait(1200)
+        if popup_windows():
+            return
+    finding("keyboard-open", "Enter and Space on the focused widget don't open its popup: keyboard users can open "
+            "it only through a hotkey, if the widget has one", severity="note")
+
+
+def reopen_popup(widget: QQuickItem) -> None:
+    """The popup open again, as the --full steps start from it."""
+    if popup_windows():
+        return
+    if widget.metaObject().indexOfMethod("togglePopup()") >= 0:
+        widget.metaObject().invokeMethod(widget, "togglePopup")
+    else:
+        popup = next((child for child in widget.findChildren(QObject)
+                      if "BackdropPopup" in child.metaObject().className()), None)
+        if popup is not None:
+            popup.metaObject().invokeMethod(popup, "open")
+    for _ in range(40):
+        wait(250)
+        if popup_windows():
+            break
+
+
+# Keyboard, after the pictures so focus rings don't show in them
+if opened and shown and not already:
+    for number, window in enumerate(shown, 1):
+        if window.isVisible():
+            keyboard_check(window, f"popup {number}", f"{name}-popup{'' if len(shown) == 1 else number}.png")
+    if not pinned(widgets[opened]):
+        keyboard_open_check(widgets[opened])
+    reopen_popup(widgets[opened])
+
 # With two bars: a helper each bar runs a copy of, which one shared copy would do
 if other_widgets:
     ran = {settings_id for _, _, settings_id in runs}

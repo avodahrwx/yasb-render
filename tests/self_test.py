@@ -32,6 +32,9 @@ EXPECTED = [
     "after reloading, 2 windows showed",
     "shows \"Tiny\" at 9",
     "after it opened",
+    "Tab never reaches \u201cMouseArea\u201d",
+    "Escape doesn't close the popup",
+    "Enter and Space on the focused widget don't open its popup",
 ]
 NOT_EXPECTED = ["\"Readable\"", "\"Checks\""]
 

@@ -152,8 +152,12 @@ It also fails on these things users run into, in every window the popup opens:
 - A click target under 24 × 24 px with another target too close (WCAG 2.5.8).
 - Text that is neither elided nor wrapped running over other text, a control or the window's edge.
 - With `screen`, a popup bigger than that screen's room beside the bar, with nothing in it that scrolls.
+- A control in the open popup that Tab never reaches, usually a Rectangle with a MouseArea, and a popup Escape
+  doesn't close. Use Qt Quick's controls, or give the Rectangle `activeFocusOnTab`, `Keys` handlers and an
+  `Accessible` role. A popup with no controls passes.
 
-It notes, without failing, text under 11 px and a popup that changes size or moves things after it opens: reserve
+It notes, without failing, a focused control that looks no different, a widget that Enter and Space don't open,
+text under 11 px and a popup that changes size or moves things after it opens: reserve
 the space, or show a placeholder the size of what's coming. Across a pair of cases in two themes, `run_cases.py`
 fails each color the addon's own items show the same in both, as it doesn't come from the theme; put a color that
 must stay, such as a logo's, in `"fixed-colors"`.

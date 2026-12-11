@@ -113,6 +113,17 @@ In every case, after the popup opens and its pictures are taken:
    be seen.
 5. Press Escape. Fail when the popup is still open.
 
+As built (2026-12-10), after a talk about widgets that only show information:
+
+- Only controls count: buttons, MouseAreas that take a click, items with a TapHandler. A popup without any passes,
+  so a widget is never pushed to add controls. A control counts as reached when focus lands on it, on a parent of
+  it or inside it, so a header Rectangle with activeFocusOnTab and a MouseArea passes.
+- Unreached controls and Escape fail (kind `keyboard`). Focus that can't be seen is a note (`focus-visible`), as
+  comparing pictures is less certain. A pinned popup skips Escape.
+- Opening the popup with Enter or Space on the focused widget is a note (`keyboard-open`): YASB's bar windows don't
+  take the focus by themselves, so a hotkey is the usual way in, and that's YASB's to offer.
+- Tab presses stop when focus comes back to the first item, or after twice the controls plus ten.
+
 ### Strings that can't be translated
 
 With `"language"` set, any visible text that wasn't rewritten by the translator didn't go through `qsTr()`. Fail

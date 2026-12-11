@@ -141,6 +141,30 @@ KINDS: dict[str, dict[str, str]] = {
         "fix": "Keep windows and helpers inside the widget, or in one shared singleton, so a reload replaces "
                "them instead of adding more.",
     },
+    "keyboard": {
+        "title": "Things the keyboard can't reach",
+        "means": "In the open popup, pressing Tab never reaches a control, or Escape doesn't close the popup.",
+        "affects": "People who use the keyboard instead of a mouse, and people using a screen reader, which moves "
+                   "the same way.",
+        "fix": "Use Qt Quick's own controls, such as Button and Switch, which take the focus. A Rectangle with a "
+               "MouseArea needs activeFocusOnTab, Keys handlers and an Accessible role.",
+        "standard": "WCAG 2.2: 2.1.1 Keyboard",
+    },
+    "focus-visible": {
+        "title": "Focus that can't be seen",
+        "means": "A control has the keyboard focus, but nothing on the screen shows it.",
+        "affects": "Keyboard users, who can't tell where they are.",
+        "fix": "Show a focus ring or a highlight while the control has activeFocus, as Qt Quick's controls do.",
+        "standard": "WCAG 2.2: 2.4.7 Focus Visible",
+    },
+    "keyboard-open": {
+        "title": "No keyboard way to open the popup",
+        "means": "With the widget focused, Enter and Space don't open its popup.",
+        "affects": "Keyboard users. YASB's bar doesn't take the focus on its own, so a hotkey is their usual way in; "
+                   "this matters most for widgets without one.",
+        "fix": "Handle Keys.onReturnPressed and Keys.onSpacePressed, and Accessible.onPressAction, by opening the "
+               "popup, and offer a hotkey setting.",
+    },
     "data-in-addon": {
         "title": "Files written into the addon's own folder",
         "means": "The addon created or changed a file in the folder it's installed in.",

@@ -6,7 +6,7 @@ nothing.
 Most checks run in every run. A few take about 15 seconds more per case, because they do things to the widget after
 its pictures are taken, so they run only with `--full`. Run without it while you work, and with it before a release.
 
-The keyboard check is specified in [docs/specs](docs/specs) but not built yet; every other check here is built.
+The specs behind these checks are in [docs/specs](docs/specs).
 
 ## Basic function
 
@@ -33,7 +33,9 @@ The keyboard check is specified in [docs/specs](docs/specs) but not built yet; e
 | Spilling text | Text that isn't shortened or wrapped runs over other text, a control or its container's edge | Failure | Every run |
 | Layout jumps | The popup, or something in it, moves or resizes by more than 4 px after it opens | Note | Every run |
 | Small text | Text is smaller than 11 px | Note | Every run |
-| Keyboard *(planned)* | Tab doesn't reach every control, focus isn't visible, or Escape doesn't close the popup. Specified in the accessibility spec | Failure | Every run |
+| Keyboard | In the open popup, Tab never reaches a control, such as a Rectangle with a MouseArea, or Escape doesn't close the popup (WCAG 2.1.1). A popup with no controls passes | Failure | Every run |
+| Visible focus | A control has the keyboard focus but looks no different (WCAG 2.4.7) | Note | Every run |
+| Opening from the keyboard | With the widget focused, Enter and Space don't open its popup. YASB's bar doesn't take the focus by itself, so this is a note: a hotkey is the usual way in | Note | Every run |
 
 ## YASB's rules
 
@@ -86,4 +88,4 @@ milliseconds, and helpers set to repeat no more often than every `interval` mill
 The kinds are the names render.py writes in each case's report: `popup`, `placement`, `network`, `qml-warning`,
 `expectation`, `case`, `contrast`, `see-through`, `cut-off`, `icon-button`, `unnamed-control`, `data-in-addon`,
 `reopen`, `left-behind`, `idle-cost`, `per-bar`, `small-target`, `too-tall`, `spill`, `jump`, `small-text`,
-`fixed-color`, `reload`, `skipped` and `changed`.
+`fixed-color`, `reload`, `keyboard`, `focus-visible`, `keyboard-open`, `skipped` and `changed`.
