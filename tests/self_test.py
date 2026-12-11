@@ -42,13 +42,15 @@ NOT_EXPECTED = ["\"Readable\"", "\"Checks\""]
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--yasb", required=True, help="YASB's repository with its packages, or its install folder")
+    parser.add_argument("--on-screen", action="store_true", help="render in real windows on the screen")
     args = parser.parse_args()
     yasb = Path(args.yasb).resolve()
     venv = yasb / ".venv" / "Scripts" / "python.exe"
     python = venv if venv.is_file() else Path(sys.executable)
     with tempfile.TemporaryDirectory() as out:
         subprocess.run([str(python), str(RENDER), "--yasb", str(yasb), "--case", str(HERE / "fixtures" / "checks.json"),
-                        "--out", out, "--full"], capture_output=True, text=True, timeout=180)
+                        "--out", out, "--full"] + (["--on-screen"] if args.on_screen else []),
+                       capture_output=True, text=True, timeout=180)
         report = Path(out) / "self-test.json"
         if not report.is_file():
             print("render.py wrote no report")

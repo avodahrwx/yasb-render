@@ -43,15 +43,19 @@ baseline. Later runs with `--baseline <folder>` flag each picture that changed, 
 changed pixels in magenta beside it, so a change nobody meant to make shows up even when every check passes. A
 picture that shows the date or time changes every day; expect those.
 
-The bar and the popups are real windows: they open on the screen while cases run, and a key pressed or a click
-made meanwhile can land in them and spoil a picture. Before every run:
+Cases render offscreen, so nothing shows and the user can keep working, except for one batch on the screen that
+comes first: one case of each look, for the see-through check, about 15 seconds a case. While it runs, the bar and
+popups are real windows, and a key pressed or a click made meanwhile can land in them and spoil a picture. Before
+every run:
 
-1. Tell the user how many cases will run and about how long it takes (about 15 seconds a case), that windows will
-   open on their screen, and that they should keep away from the keyboard and mouse until you say it's finished.
+1. Tell the user how many cases will open on their screen first and about how long that takes, that they should keep
+   away from the keyboard and mouse until you say they're free, and that the rest then runs offscreen.
 2. Ask for an explicit OK and wait for it. Don't start on silence, and don't take an earlier OK as one for this run.
-3. Once they agree, run with `--yes`. Run from a terminal without it, `run_cases.py` asks before it starts.
-4. When it ends, tell the user first that the capture is finished and the keyboard and mouse are theirs again,
-   then give the results. `run_cases.py` also prints that line and beeps, for a user who stepped away.
+   With `--no-screen` nothing shows, there's no see-through check, and no OK is needed.
+3. Once they agree, run with `--yes`, in the background, and watch its output. Run from a terminal without it,
+   `run_cases.py` asks before it starts.
+4. When it prints "The screen part is done", tell the user at once that the keyboard and mouse are theirs again; it
+   also beeps, for a user who stepped away. When it finishes, give the results.
 
 ## 1. Write the cases
 

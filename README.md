@@ -58,9 +58,14 @@ The case format is described at the top of [render.py](plugins/uxlint/skills/yas
 `tests/self_test.py --yasb <YASB>` renders a widget built to fail each check, and fails itself when a check stops
 firing.
 
-The bar and the popups are real windows, so they show on the screen while the cases run, and a key you press
-meanwhile can land in them. `run_cases.py` asks before it starts (`--yes` skips the question), and says when you can
-use the keyboard and mouse again. Everything else happens in a temporary folder: nothing of yours is read or written.
+Cases render offscreen, in memory, so nothing shows and you can keep working. The see-through check is the exception:
+Qt's offscreen renderer blends see-through backgrounds otherwise than YASB does on the screen, so `run_cases.py` first
+renders one case of each look in real windows, in one batch, and only that check comes from it. Those windows take over
+the keyboard and mouse, so it asks before it starts (`--yes` skips the question) and says when you can use them again;
+the rest runs offscreen, several cases at a time (one for every four processors, up to six, or `--jobs`). `--no-screen`
+skips the screen batch and the see-through check, and `--on-screen` renders every case on the screen. Either way a case
+renders at its own scale, whatever Windows' display scaling is. Everything happens in a temporary folder: nothing of
+yours is read or written.
 
 ## The release check
 
@@ -72,8 +77,9 @@ python release-check.py --yasb <YASB repository>
 ```
 
 Each addon's requirements and states run under both themes and both modes, then its first case on every bar edge, at
-150% and 200%, and on a fresh start. Every case also runs the checks that [CHECKS.md](CHECKS.md) marks `--full`, so
-a run takes two to three hours. `--only drives,prefs` runs some of the addons.
+150% and 200%, and on a fresh start. Every case also runs the checks that [CHECKS.md](CHECKS.md) marks `--full`, so a
+run takes about an hour: some 40 minutes on the screen, then the rest offscreen, several cases at a time. `--only
+drives,prefs` runs some of the addons.
 
 `--every-combination` runs every case under every theme, mode, bar edge, scale and fresh start: about 2,500 cases. That
 takes a day or more, and the bars and popups keep the screen busy the whole time, so start it when you're going away

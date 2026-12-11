@@ -6,16 +6,20 @@ The addon repositories sit next to this one: yasb-addons-prefs, yasb-addons-disp
 yasb-addons-tasks, and catelier for the Purrlescence theme. Each addon's variants, its requirements and states, run
 under both themes and both color schemes, on a top bar at 100% and loaded under ?revision=1. Each addon's first
 variant then runs on the bottom, left and right edges, at 150% and 200%, and at revision 0. Every case also runs
-the slower checks of run_cases.py --full, so a run takes two to three hours.
+the slower checks of run_cases.py --full, so a run takes about an hour: some 40 minutes on the screen,
+then the rest offscreen, five cases at a time (--jobs).
 
 --every-combination runs every variant under every theme, scheme, edge, scale and revision instead: about 2,500
-cases, which take a day or more with the screen in use the whole time. It's there for completeness, not for releases.
+cases, which take a day or more. It's there for completeness, not for releases.
 
 Each run goes in out/runs/<date and time>, and out/latest.html opens its report. Only cases with a failure, a note or
 a changed picture keep their pictures. --save-baseline 2026-12-10 also keeps every picture in out/baselines/2026-12-10,
 and later runs compare with the newest baseline, or the one --baseline names. It exits 1 when any case failed.
-The popups open as real windows, so they show on the screen while it runs. Fake scripts stand in for drives.ps1 and
-displays.ps1, and fake servers for LibreHardwareMonitor and the task services, so nothing on the PC changes.
+
+Cases render offscreen, so the PC stays usable, after one batch on the screen for the see-through check: one case of
+each look, which takes over the keyboard and mouse until it says they're free again. --on-screen renders everything on
+the screen, and --no-screen nothing. Fake scripts stand in for drives.ps1 and displays.ps1, and fake servers for
+LibreHardwareMonitor and the task services, so nothing on the PC changes.
 """
 
 import argparse
@@ -160,6 +164,10 @@ def matrices(fixtures: Path) -> dict[str, dict]:
         "/projects": str(REPOS["avodahrwx.tasks"] / ".tests" / "fixtures" / "todoist-projects.json"),
         "default": write(fixtures, "todoist-empty.json", {"results": [], "next_cursor": None})}}
     tasks_at = {"avodahrwx.tasks": {"serviceAddress": f"http://127.0.0.1:{TASKS_PORT}"}}
+    # The tokens Tasks keeps in its data folder, as the popup saves them
+    tokens = "local/YASB/data/avodahrwx.tasks/tokens.json"
+    ticktick_token = {tokens: write(fixtures, "tokens-ticktick.json", {"ticktick": "fake", "todoist": ""})}
+    todoist_token = {tokens: write(fixtures, "tokens-todoist.json", {"ticktick": "", "todoist": "fake"})}
     prefs_file = "local/YASB/data/avodahrwx.prefs/config.json"
     return {
         "drives": {
@@ -176,6 +184,12 @@ def matrices(fixtures: Path) -> dict[str, dict]:
                     fixtures, "drives-one.json", drives_state("one")))} | lhm_off,
                 "five-disks": {"replace": fake("avodahrwx.drives", write(
                     fixtures, "drives-five.json", drives_state("five")))} | lhm_off,
+                "prefs-levels": {"replace": fake("avodahrwx.drives", drives_ok),
+                                 "files": {prefs_file: write(fixtures, "prefs-drives.json",
+                                                             {"avodahrwx.drives": {"usedWarn": 50, "usedCrit": 60}})},
+                                 "expect": [cards_have_settings, {"widget": "avodahrwx.drives", "equals": True,
+                                            "eval": "resolved.usedWarn === 50 && resolved.usedCrit === 60"}]}
+                | lhm_off,
             },
         },
         "displays": {
@@ -190,6 +204,13 @@ def matrices(fixtures: Path) -> dict[str, dict]:
                                                                       displays_state("three")))},
                 "pending-keep": {"replace": fake("avodahrwx.displays", write(fixtures, "displays-pending.json",
                                                                              displays_pending()))},
+                "renaming": {"replace": fake("avodahrwx.displays", two),
+                             "files": {"local/YASB/data/avodahrwx.displays/aliases.json": write(
+                                 fixtures, "displays-aliases.json", {"CTS0001-FAKE0001": "Desk"})},
+                             "actions": [{"widget": "avodahrwx.displays",
+                                          "eval": "startRename('CTS0002-FAKE0002')"}],
+                             "expect": [{"widget": "avodahrwx.displays", "equals": "Desk",
+                                         "eval": "displayState.monitors[0].alias"}]},
                 "twins-reversed": {"replace": fake("avodahrwx.displays", write(
                     fixtures, "displays-twins.json", displays_state("twins-reversed"))),
                     "expect": [{"widget": "avodahrwx.displays", "equals": True, "eval": (
@@ -211,8 +232,10 @@ def matrices(fixtures: Path) -> dict[str, dict]:
                              "replace": fake("avodahrwx.displays", two), "theme": "default"},
                 "tasks": {"widgets": ["avodahrwx.tasks", "avodahrwx.prefs"], "theme": "default"},
                 "theme-only": {"widgets": ["avodahrwx.prefs"], "theme": "avodahrwx.purrlescence"},
-                "all": {"widgets": ["avodahrwx.displays", "avodahrwx.tasks", "avodahrwx.prefs"],
-                        "replace": fake("avodahrwx.displays", two)},
+                "all": {"widgets": ["avodahrwx.displays", "avodahrwx.drives", "avodahrwx.tasks",
+                                    "avodahrwx.prefs"],
+                        "replace": fake("avodahrwx.displays", two) | fake("avodahrwx.drives", drives_ok)}
+                | lhm_off,
                 "changes-waiting": {"widgets": ["avodahrwx.displays", "avodahrwx.prefs"],
                                     "replace": fake("avodahrwx.displays", two),
                                     "actions": [{"widget": "avodahrwx.prefs", "eval":
@@ -234,16 +257,19 @@ def matrices(fixtures: Path) -> dict[str, dict]:
             "open": "avodahrwx.tasks", "widgets": ["avodahrwx.tasks"], "wait": 4000,
             "variants": {
                 "no-token": {},
-                "rejected-token": {"env": {"TICKTICK_TOKEN": "fake"}, "settings": tasks_at,
+                "rejected-token": {"files": ticktick_token, "settings": tasks_at,
                                    "serve": [{"port": TASKS_PORT, "status": 401, "routes": {}}],
                                    "allow": ["failed with 401"]},
-                "ticktick": {"env": {"TICKTICK_TOKEN": "fake"}, "settings": tasks_at, "serve": [tasks_api]},
-                "todoist": {"env": {"TODOIST_TOKEN": "fake"},
+                "ticktick": {"files": ticktick_token, "settings": tasks_at, "serve": [tasks_api]},
+                "todoist": {"files": todoist_token,
                             "settings": {"avodahrwx.tasks": tasks_at["avodahrwx.tasks"] | {"service": "todoist"}},
                             "serve": [todoist_api]},
-                "nothing-due": {"env": {"TICKTICK_TOKEN": "fake"}, "settings": tasks_at, "serve": [{
+                "nothing-due": {"files": ticktick_token, "settings": tasks_at, "serve": [{
                     "port": TASKS_PORT, "routes": tasks_api["routes"] | {
                         "/task/filter": write(fixtures, "ticktick-none.json", [])}}]},
+                "changing-token": {"files": ticktick_token, "settings": tasks_at, "serve": [tasks_api],
+                                   "actions": [{"widget": "avodahrwx.tasks",
+                                                "eval": "popupContent.changingToken = true"}]},
             },
         },
     }
@@ -254,18 +280,21 @@ SITUATIONS = {
     "drives": {"healthy-lhm": "Healthy drives, with LibreHardwareMonitor",
                "healthy-no-lhm": "Healthy drives, without LibreHardwareMonitor",
                "warning-nearly-full": "A drive warning, and one nearly full", "critical": "A drive failing",
-               "one-disk": "One drive", "five-disks": "Five drives"},
+               "one-disk": "One drive", "five-disks": "Five drives",
+               "prefs-levels": "Warning levels set in Prefs"},
     "displays": {"two": "Two monitors", "one": "One monitor", "two-one-off": "Two monitors, one off",
                  "three": "Three monitors", "pending-keep": "A change waiting for Keep",
                  "twins-reversed": "Two identical monitors, listed right one first",
+                 "renaming": "Renaming a monitor, one already named",
                  "with-prefs": "Two monitors, with Prefs on the bar"},
     "prefs": {"no-supporting-addon": "No addon that offers settings", "displays": "Displays' settings",
               "tasks": "Tasks' settings", "theme-only": "The theme's settings only",
-              "all": "Displays, Tasks and the theme", "changes-waiting": "A change waiting for Apply",
+              "all": "Displays, Drives, Tasks and the theme", "changes-waiting": "A change waiting for Apply",
               "broken-file": "A settings file that can't be read",
               "broken-section": "A settings file with a broken section"},
     "tasks": {"no-token": "No token set", "rejected-token": "A token the service rejects",
-              "ticktick": "Tasks from TickTick", "todoist": "Tasks from Todoist", "nothing-due": "Nothing due"},
+              "ticktick": "Tasks from TickTick", "todoist": "Tasks from Todoist", "nothing-due": "Nothing due",
+              "changing-token": "Changing the token"},
 }
 
 
@@ -324,6 +353,13 @@ def main() -> int:
     parser.add_argument("--baseline", help="the baseline to compare with, such as 2026-12-10; the newest when left out")
     parser.add_argument("--save-baseline", metavar="NAME", help="keep every picture of this run as a baseline")
     parser.add_argument("--keep-all", action="store_true", help="keep the pictures of cases with nothing flagged")
+    parser.add_argument("--jobs", type=int, default=0,
+                        help="how many cases render offscreen at once; by default one for every four processors, "
+                             "up to 6")
+    where = parser.add_mutually_exclusive_group()
+    where.add_argument("--on-screen", action="store_true", help="render every case on the screen")
+    where.add_argument("--no-screen", action="store_true",
+                       help="render offscreen only, without the see-through check, so the screen is never used")
     args = parser.parse_args()
     out = Path(args.out).resolve()
     run = out / "runs" / datetime.datetime.now().strftime("%Y-%m-%d-%H%M%S")
@@ -352,7 +388,9 @@ def main() -> int:
         print(f"Comparing with the baseline {baseline.name}")
     failed = run_all(Path(args.yasb).resolve(), cases, run, "Release check", baseline=baseline,
                      save_baseline=baselines / args.save_baseline if args.save_baseline else None,
-                     keep_all=args.keep_all, full=True)
+                     keep_all=args.keep_all, full=True,
+                     screen="all" if args.on_screen else "none" if args.no_screen else "see-through",
+                     jobs=args.jobs)
     # out/latest.html opens the newest run's report
     (out / "latest.html").write_text(
         f"<!DOCTYPE html><meta http-equiv='refresh' content='0; url=runs/{run.name}/report.html'>\n",

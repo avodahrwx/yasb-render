@@ -3,6 +3,10 @@
 Each case is rendered and then checked. A failed check fails the case; a note shows in the report and fails
 nothing.
 
+Cases render offscreen. The see-through check alone needs the screen, as Qt's offscreen renderer blends see-through
+backgrounds otherwise than YASB does: `run_cases.py` renders one case of each look on the screen for it first, and
+`--no-screen` leaves it out.
+
 Most checks run in every run. A few take about 15 seconds more per case, because they do things to the widget after
 its pictures are taken, so they run only with `--full`. Run without it while you work, and with it before a release.
 

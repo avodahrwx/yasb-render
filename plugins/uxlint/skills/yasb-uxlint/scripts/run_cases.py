@@ -30,13 +30,16 @@ def python_for(yasb: Path) -> Path:
     return venv if venv.is_file() else Path(sys.executable)
 
 
-def run_case(python: Path, yasb: Path, case: Path, out: Path, baseline: Path | None, full: bool = False) -> dict:
+def run_case(python: Path, yasb: Path, case: Path, out: Path, baseline: Path | None, full: bool = False,
+             on_screen: bool = False) -> dict:
     """Renders one case, and returns its report; a crash is a failure with the end of what it printed."""
     command = [str(python), str(RENDER), "--yasb", str(yasb), "--case", str(case), "--out", str(out)]
     if baseline:
         command += ["--baseline", str(baseline)]
     if full:
         command.append("--full")
+    if on_screen:
+        command.append("--on-screen")
     run = subprocess.run(command, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=180)
     name = json.loads(case.read_text(encoding="utf-8"))["name"]
     report = out / f"{name}.json"
@@ -49,59 +52,134 @@ def flagged(case: dict) -> bool:
     return bool(case.get("failures") or case.get("notes") or case.get("changed"))
 
 
+# What the screen can change about a case's colors: nothing but these keys. Cases that differ only in their edge,
+# scale, revision or what they expect look the same, so one of them on the screen does for all
+LOOK_ONLY = ("name", "situation", "edge", "scale", "revision", "expect")
+
+
+def screen_cases(cases: list[Path], screen: str) -> list[Path]:
+    """The cases to render on the screen: every case with screen "all", none with "none", and with "see-through",
+    one case of each look, at 100% on a top bar where there is one, for the see-through check"""
+    if screen == "all":
+        return list(cases)
+    if screen == "none":
+        return []
+    looks: dict[str, Path] = {}
+    for path in cases:
+        case = json.loads(path.read_text(encoding="utf-8"))
+        look = json.dumps({key: value for key, value in case.items() if key not in LOOK_ONLY}, sort_keys=True)
+        best = case.get("edge", "top") == "top" and case.get("scale", 1) == 1
+        if look not in looks or (best and not looks[look][1]):
+            looks[look] = (path, best)
+    return [path for path, _ in looks.values()]
+
+
+def minutes_for(count: int, seconds: float) -> str:
+    minutes = max(1, round(count * seconds / 60))
+    return f"about {minutes} minute{'s' if minutes != 1 else ''}"
+
+
 def run_all(yasb: Path, cases: list[Path], out: Path, title: str = "YASB render report",
             baseline: Path | None = None, save_baseline: Path | None = None, keep_all: bool = False,
-            full: bool = False) -> int:
-    """Runs the cases in order, printing each result, then writes the report. Returns how many failed."""
+            full: bool = False, screen: str = "see-through", jobs: int = 0) -> int:
+    """Runs the cases and writes the report. Returns how many failed.
+
+    screen says what runs on the screen, which takes over the keyboard and mouse while it runs: "see-through", the
+    default, renders one case of each look there first, in one batch, for the see-through check alone, then every
+    case offscreen; "all" renders every case on the screen; "none" renders offscreen only, without the see-through
+    check. jobs is how many cases render offscreen at once; 0 picks one for every four processors, from 1 to 6."""
+    import os  # noqa: PLC0415
+
+    jobs = jobs or min(6, max(1, (os.cpu_count() or 4) // 4))
     out.mkdir(parents=True, exist_ok=True)
     if save_baseline:
         save_baseline.mkdir(parents=True, exist_ok=True)
     python = python_for(yasb)
+    on_screen = screen_cases(cases, screen)
+    see_through: dict[str, list[dict]] = {}
+    if on_screen and screen != "all":
+        print(f"First {len(on_screen)} case{'s' if len(on_screen) != 1 else ''} on the screen, for the see-through "
+              "check, "
+              f"{minutes_for(len(on_screen), 15)}. Bars and popups open on the screen: keep away from the keyboard "
+              "and mouse until this says they're yours again.\n", flush=True)
+        stay_awake(True, display=True)
+        screen_out = out / "on-screen"
+        try:
+            for case in on_screen:
+                result = run_case(python, yasb, case, screen_out, None, on_screen=True)
+                # Only the see-through check is taken from the screen. A popup that didn't open there, or a crash,
+                # leaves it undone, which the case's report says as a failure
+                broken = [item for item in result.get("findings", []) if item["kind"] == "popup"]
+                if "findings" in result and not broken:
+                    see_through[result["name"]] = [item for item in result["findings"] if item["kind"] == "see-through"]
+                    print(f"ok   {result['name']}, on the screen", flush=True)
+                else:
+                    why = broken[0]["message"] if broken else result["failures"][0]
+                    see_through[result["name"]] = [{
+                        "kind": "case", "severity": "failure", "picture": "", "rect": None,
+                        "message": "the see-through check couldn't run on the screen: " + why}]
+                    print(f"FAIL {result['name']}, on the screen: {why}", flush=True)
+        finally:
+            stay_awake(False)
+            shutil.rmtree(screen_out, ignore_errors=True)
+            print("\nThe screen part is done: the keyboard and mouse are yours again.\n", flush=True)
+            beep()
     results: dict[str, list[dict]] = {}
-    minutes = max(1, round(len(cases) * (40 if full else 15) / 60))
-    print(f"Rendering {len(cases)} case{'s' if len(cases) != 1 else ''}, about {minutes} minute{'s' if minutes != 1 else ''}. Bars and popups open on "
-          "the screen; keep away from the keyboard and mouse until this says it's finished.\n", flush=True)
-    stay_awake(True)
+    if screen == "all":
+        print(f"Rendering {len(cases)} case{'s' if len(cases) != 1 else ''} on the screen, "
+              f"{minutes_for(len(cases), 40 if full else 15)}. Bars and popups open on the screen: keep away from the "
+              "keyboard and mouse until this says they're yours again.\n", flush=True)
+    else:
+        print(f"Rendering {len(cases)} case{'s' if len(cases) != 1 else ''} offscreen, {jobs} at a time, "
+              f"{minutes_for(len(cases), (35 if full else 12) / jobs)}. Nothing shows, and the PC is yours "
+              "meanwhile.\n", flush=True)
+    stay_awake(True, display=screen == "all")
     try:
-        failed = run_cases_into(python, yasb, cases, out, title, baseline, save_baseline, keep_all, results, full)
+        failed = run_cases_into(python, yasb, cases, out, title, baseline, save_baseline, keep_all, results, full,
+                                screen == "all", see_through, jobs)
     finally:
         stay_awake(False)
-        print("\nFinished rendering: the keyboard and mouse are yours again.", flush=True)
-        if sys.platform == "win32":
-            import winsound
-            winsound.MessageBeep()
+        print("\nFinished rendering: the keyboard and mouse are yours again." if screen == "all"
+              else "\nFinished rendering.", flush=True)
+        beep()
     return failed
 
 
-def stay_awake(on: bool) -> None:
-    """Asks Windows not to sleep, lock or turn the display off while cases run, as a video player does, and gives
-    that back at the end. A lock screen can stop the popups drawing, and sleep stops the run."""
+def beep() -> None:
+    if sys.platform == "win32":
+        import winsound
+        winsound.MessageBeep()
+
+
+def stay_awake(on: bool, display: bool = True) -> None:
+    """Asks Windows not to sleep while cases run, and while they run on the screen, not to lock or turn the display
+    off either, as a video player does, and gives that back at the end. A lock screen can stop the popups drawing, and
+    sleep stops the run"""
     if sys.platform != "win32":
         return
     import ctypes
 
-    continuous, system, display = 0x80000000, 0x00000001, 0x00000002
-    ctypes.windll.kernel32.SetThreadExecutionState(continuous | (system | display if on else 0))
+    continuous, system, keep_display = 0x80000000, 0x00000001, 0x00000002
+    wanted = system | (keep_display if display else 0) if on else 0
+    ctypes.windll.kernel32.SetThreadExecutionState(continuous | wanted)
 
 
 def run_cases_into(python: str, yasb: Path, cases: list[Path], out: Path, title: str, baseline: Path | None,
                    save_baseline: Path | None, keep_all: bool, results: dict[str, list[dict]],
-                   full: bool = False) -> int:
+                   full: bool = False, on_screen: bool = False, see_through: dict | None = None,
+                   jobs: int = 1) -> int:
+    # Offscreen, cases can run side by side, each in its own process with its own fake servers' ports; on the screen
+    # they would cover each other, so they run one at a time. Each prints as it finishes; the report keeps the cases'
+    # order
+    from concurrent.futures import ThreadPoolExecutor, as_completed  # noqa: PLC0415
+
+    done: dict[Path, dict] = {}
+    with ThreadPoolExecutor(max_workers=1 if on_screen else max(1, jobs)) as pool:
+        futures = {pool.submit(run_case, python, yasb, case, out, baseline, full, on_screen): case for case in cases}
+        for future in as_completed(futures):
+            done[futures[future]] = finish_case(future.result(), out, save_baseline, keep_all, see_through)
     for case in cases:
-        result = run_case(python, yasb, case, out, baseline, full)
-        pictures = result.get("pictures", [])
-        if save_baseline:
-            for picture in pictures:
-                if (out / picture).is_file():
-                    shutil.copyfile(out / picture, save_baseline / picture)
-        if not flagged(result) and not keep_all:
-            for picture in pictures + list(result.get("crops", {}).values()):
-                (out / picture).unlink(missing_ok=True)
-            result["pictures"] = []
-            result["crops"] = {}
-        results.setdefault(result["name"].split("-", 1)[0], []).append(result)
-        mark = "FAIL" if result["failures"] else "diff" if result.get("changed") else "ok  "
-        print(f"{mark} {result['name']}", flush=True)
+        results.setdefault(done[case]["name"].split("-", 1)[0], []).append(done[case])
     fixed = theme_colors(cases, {case["name"]: case for group in results.values() for case in group}, out)
     if fixed:
         print(f"\n{fixed} color{'s' if fixed != 1 else ''} stayed the same in another theme", flush=True)
@@ -109,6 +187,29 @@ def run_cases_into(python: str, yasb: Path, cases: list[Path], out: Path, title:
     failed = sum(1 for group in results.values() for case in group if case["failures"])
     print(f"\n{report}\n{failed} of {len(cases)} failed")
     return failed
+
+
+def finish_case(result: dict, out: Path, save_baseline: Path | None, keep_all: bool,
+                see_through: dict | None) -> dict:
+    """Adds the case's see-through findings from its run on the screen, which lines up with this one as both are at
+    the case's scale, keeps a baseline's pictures, drops the pictures of a case with nothing flagged, and prints how
+    the case went."""
+    for item in (see_through or {}).get(result["name"], []):
+        result.setdefault("findings", []).append(item)
+        result.setdefault("failures" if item["severity"] == "failure" else "notes", []).append(item["message"])
+    pictures = result.get("pictures", [])
+    if save_baseline:
+        for picture in pictures:
+            if (out / picture).is_file():
+                shutil.copyfile(out / picture, save_baseline / picture)
+    if not flagged(result) and not keep_all:
+        for picture in pictures + list(result.get("crops", {}).values()):
+            (out / picture).unlink(missing_ok=True)
+        result["pictures"] = []
+        result["crops"] = {}
+    mark = "FAIL" if result["failures"] else "diff" if result.get("changed") else "ok  "
+    print(f"{mark} {result['name']}", flush=True)
+    return result
 
 
 HEX = re.compile(r"#[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?\b")
@@ -193,20 +294,31 @@ def main() -> int:
     parser.add_argument("--title", default="YASB render report", help="the report's title")
     parser.add_argument("--full", action="store_true",
                         help="also click each widget again, remove it and so on, after its pictures; for releases")
+    where = parser.add_mutually_exclusive_group()
+    where.add_argument("--on-screen", action="store_true",
+                       help="render every case on the screen, as before offscreen was the default")
+    where.add_argument("--no-screen", action="store_true",
+                       help="render offscreen only, without the see-through check, so the screen is never used")
+    parser.add_argument("--jobs", type=int, default=0,
+                        help="how many cases render offscreen at once; by default one for every four processors, "
+                             "up to 6")
     parser.add_argument("--yes", action="store_true", help="start without asking; the user has already agreed")
     args = parser.parse_args()
     cases = sorted(Path(args.cases).resolve().glob("*.json"))
-    # Run in a terminal, ask first: windows will open over whatever the user is doing
-    if not args.yes and sys.stdin.isatty():
+    screen = "all" if args.on_screen else "none" if args.no_screen else "see-through"
+    # Run in a terminal, ask first when windows will open over whatever the user is doing
+    showing = len(screen_cases(cases, screen))
+    if showing and not args.yes and sys.stdin.isatty():
         try:
-            input(f"{len(cases)} cases will open bars and popups on the screen. Press Enter to start, Ctrl+C to stop. ")
+            input(f"{showing} case{'s' if showing != 1 else ''} will open bars and popups on the screen first. Press "
+                  "Enter to start, Ctrl+C to stop. ")
         except (KeyboardInterrupt, EOFError):
             print("\nStopped; nothing was rendered.")
             return 2
     failed = run_all(Path(args.yasb).resolve(), cases, Path(args.out).resolve(), args.title,
                      baseline=Path(args.baseline).resolve() if args.baseline else None,
                      save_baseline=Path(args.save_baseline).resolve() if args.save_baseline else None,
-                     keep_all=args.keep_all, full=args.full)
+                     keep_all=args.keep_all, full=args.full, screen=screen, jobs=args.jobs)
     return 1 if failed else 0
 
 

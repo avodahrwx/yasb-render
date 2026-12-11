@@ -24,6 +24,9 @@ A case is a JSON file. Paths in it are relative to the case file. Every key but 
       "files": {"local/YASB/data/x/y.json": "fixtures/y.json"},   files written under the temporary root
       "env": {"TOKEN": "fake"},                        environment variables, as YASB's .env would set them
       "serve": [{"port": 18085, "status": 200, "routes": {"/data.json": "fixtures/lhm.json"}}],
+                                                       a fake server; each run gets a free port in its place, and
+                                                       127.0.0.1:18085 and localhost:18085 in the case's text change
+                                                       to match, so cases can run side by side
       "wait": 4000,                                    milliseconds to wait after opening the popup
       "actions": [{"widget": "john.prefs", "eval": "setValue(entries[0], true)"}],  run after opening, before pictures
       "expect": [{"widget": "john.drives", "eval": "cards.children.length > 0", "equals": true}],
@@ -42,8 +45,12 @@ Requests to anywhere but this PC (127.0.0.1, localhost) are turned away and fail
 a real service with a fake token.
 
 It lays out a temporary config folder and %LOCALAPPDATA%, so nothing of the user's is read or written. It starts Qt as
-YASB does, with the FluentWinUI3 style, puts a stand-in bar at the screen edge and opens the popup. The bar and the
-popup are real windows, so they show for a moment. A real BarBase needs YASB's Python side, so each widget's
+YASB does, with the FluentWinUI3 style, puts a stand-in bar at the screen edge and opens the popup.
+
+It renders offscreen, in memory on a screen of Qt's own the size of the main monitor, so nothing shows and the PC stays usable. Offscreen
+Qt draws with its software renderer, which blends see-through colors differently from the Direct3D that YASB uses, so
+the see-through check runs only with --on-screen: there the bar and the popup are real windows that show for a moment,
+at the case's scale whatever Windows' own display scaling is. A real BarBase needs YASB's Python side, so each widget's
 `required property BarBase bar` becomes an Item with the theme and edge, in a row or column.
 
 The report, <name>.json in the out folder, lists the pictures, the QML warnings that name an addon's file, the popup's
@@ -71,6 +78,8 @@ parser.add_argument("--out", required=True, help="the folder for the pictures an
 parser.add_argument("--baseline", help="a folder of earlier pictures to compare with, such as a release's")
 parser.add_argument("--full", action="store_true",
                     help="after the pictures, also click the widget again and remove it, which takes longer")
+parser.add_argument("--on-screen", action="store_true",
+                    help="render in real windows on the screen, as the see-through check needs, instead of in memory")
 args = parser.parse_args()
 
 case_file = Path(args.case).resolve()
@@ -87,14 +96,85 @@ out = Path(args.out).resolve()
 out.mkdir(parents=True, exist_ok=True)
 name = case["name"]
 
+
+def free_port() -> int:
+    import socket  # noqa: PLC0415
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+        probe.bind(("127.0.0.1", 0))
+        return probe.getsockname()[1]
+
+
+def with_ports(value, ports: dict[int, int]):
+    """The case with each fake server's address moved to its run's own port, in every string."""
+    if isinstance(value, dict):
+        return {key: with_ports(item, ports) for key, item in value.items()}
+    if isinstance(value, list):
+        return [with_ports(item, ports) for item in value]
+    if isinstance(value, str):
+        for old, new in ports.items():
+            value = re.sub(rf"\b(127\.0\.0\.1|localhost):{old}\b", rf"\g<1>:{new}", value)
+    return value
+
+
+# Cases that run side by side would share their fake servers' ports: each run takes free ones
+ports = {spec["port"]: free_port() for spec in case.get("serve", [])}
+case = with_ports(case, ports)
+for spec in case.get("serve", []):
+    spec["port"] = ports.get(spec["port"], spec["port"])
+
 root = Path(tempfile.mkdtemp(prefix="yasb-uxlint-"))
 config = root / "config"
 local = root / "local"
 config.mkdir()
 local.mkdir()
+def windows_scale() -> float:
+    """Windows' display scaling for the main monitor, such as 1.5 for 150%."""
+    import ctypes  # noqa: PLC0415
+    from ctypes import wintypes  # noqa: PLC0415
+
+    monitor = ctypes.windll.user32.MonitorFromPoint(wintypes.POINT(0, 0), 1)  # MONITOR_DEFAULTTOPRIMARY
+    percent = ctypes.c_uint(100)
+    ctypes.windll.shcore.GetScaleFactorForMonitor(monitor, ctypes.byref(percent))
+    return percent.value / 100 if percent.value else 1.0
+
+
+def screen_pixels() -> tuple[int, int]:
+    """The main monitor's resolution in pixels, which a case at 100% fills on the screen."""
+    import ctypes  # noqa: PLC0415
+
+    screen = ctypes.windll.user32.GetDC(0)
+    try:
+        width, height = ctypes.windll.gdi32.GetDeviceCaps(screen, 118), ctypes.windll.gdi32.GetDeviceCaps(screen, 117)
+    finally:
+        ctypes.windll.user32.ReleaseDC(0, screen)
+    return (width, height) if width > 0 and height > 0 else (1920, 1080)
+
+
+# Fonts installed for this user only, which the offscreen platform loads by hand
+user_fonts = Path(os.environ.get("LOCALAPPDATA", "")) / "Microsoft" / "Windows" / "Fonts"
 os.environ["YASB_CONFIG_HOME"] = str(config)
 os.environ["LOCALAPPDATA"] = str(local)
-os.environ["QT_SCALE_FACTOR"] = str(case.get("scale", 1))
+if args.on_screen:
+    # The case's scale, not the screen's: Qt multiplies Windows' display scaling for the main monitor by its scale
+    # factor, so dividing the case's scale by it leaves a case at 100% at 100% on any monitor. Turning Qt's own
+    # scaling off instead stops YASB's popups from opening
+    os.environ["QT_SCALE_FACTOR"] = str(case.get("scale", 1) / windows_scale())
+else:
+    # Qt's offscreen platform: windows draw into memory, focus and keys stay inside Qt, and the pointer isn't moved.
+    # It reads fonts from a folder, Windows' own, and its screen from a file: the main monitor's size at 100%, as on
+    # the screen, so a case lays out the same both ways. Qt splits the platform's options at colons, so the file's
+    # path must be relative, which it is when it sits under the current folder's drive
+    width, height = screen_pixels()
+    screens = root / "screens.json"
+    screens.write_text(json.dumps({"screens": [{"name": "Offscreen", "x": 0, "y": 0, "width": width,
+                                                "height": height, "logicalDpi": 96, "logicalBaseDpi": 96,
+                                                "dpr": 1}]}), encoding="utf-8")
+    if Path.cwd().drive.casefold() != root.drive.casefold():
+        os.chdir(root)
+    os.environ["QT_QPA_PLATFORM"] = "offscreen:configfile=" + os.path.relpath(screens).replace("\\", "/")
+    os.environ["QT_QPA_FONTDIR"] = str(Path(os.environ.get("SystemRoot", "C:\\Windows")) / "Fonts")
+    os.environ["QT_SCALE_FACTOR"] = str(case.get("scale", 1))
+offscreen = not args.on_screen
 os.environ.update({key: str(value) for key, value in case.get("env", {}).items()})
 
 yasb = Path(args.yasb).resolve()
@@ -242,10 +322,19 @@ def on_message(_mode: object, context: object, message: str) -> None:
 
 qInstallMessageHandler(on_message)
 app = QGuiApplication(["render", "-style", "FluentWinUI3"])
-# The real pointer, wherever the user left it, can rest where a popup opens and show a hover tooltip in its pictures:
-# it waits in the middle of the screen, clear of the bar and the popups, and goes back at the end
+if offscreen and user_fonts.is_dir():
+    from PyQt6.QtGui import QFontDatabase  # noqa: E402
+    for font_file in user_fonts.iterdir():
+        if font_file.suffix.casefold() in (".ttf", ".otf", ".ttc"):
+            QFontDatabase.addApplicationFont(str(font_file))
+# On the screen, the real pointer, wherever the user left it, can rest where a popup opens and hover a control, or show
+# a tooltip in its pictures: it waits in the corner farthest from the bar, clear of the bar and the popups, and goes
+# back at the end. Offscreen there's no pointer to move
 pointer_was = QCursor.pos()
-QCursor.setPos(app.primaryScreen().geometry().center())
+if not offscreen:
+    corners = app.primaryScreen().geometry()
+    QCursor.setPos(corners.right() - 1 if case.get("edge", "top") == "left" else corners.left() + 1,
+                   corners.top() + 1 if case.get("edge", "top") == "bottom" else corners.bottom() - 1)
 app.styleHints().setColorScheme(Qt.ColorScheme.Dark if case.get("scheme", "dark") == "dark" else Qt.ColorScheme.Light)
 # Windows' accent color, which themes read through SystemPalette: the same on every PC, so results repeat
 palette = app.palette()
@@ -711,7 +800,9 @@ def contrast_report(where: str, picture: str, contrast: list[dict], theme_check:
                     f"{item['behind']})", picture=picture, rect=item["rect"], **details)
             continue
         worst = min(item["over"], key=item["over"].get)
-        if item["see_through"] and item["over"][worst] < needed:
+        # Offscreen, Qt's software renderer blends see-through layers otherwise than Direct3D, so this is checked on
+        # the screen only
+        if item["see_through"] and item["over"][worst] < needed and not offscreen:
             finding("see-through", f"{label} drops to {item['over'][worst]}:1 over a {worst} desktop, needs "
                     f"{needed}:1: the theme's background is see-through",
                     severity="failure" if theme_check else "note", picture=picture, rect=item["rect"],
@@ -1449,7 +1540,8 @@ report["conditions"] = {"theme": theme_id, "scheme": case.get("scheme", "dark"),
 
 for window in app.topLevelWindows():
     window.hide()
-QCursor.setPos(pointer_was)
+if not offscreen:
+    QCursor.setPos(pointer_was)
 shutil.rmtree(root, ignore_errors=True)
 print(json.dumps({"name": name, "failures": len(failures)}), flush=True)
 # Straight out: Qt's teardown at interpreter exit sometimes crashes, after the report is already written
