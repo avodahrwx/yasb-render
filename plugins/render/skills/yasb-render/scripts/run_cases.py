@@ -61,14 +61,27 @@ def run_all(yasb: Path, cases: list[Path], out: Path, title: str = "YASB render 
     minutes = max(1, round(len(cases) * (40 if full else 15) / 60))
     print(f"Rendering {len(cases)} case{'s' if len(cases) != 1 else ''}, about {minutes} minute{'s' if minutes != 1 else ''}. Bars and popups open on "
           "the screen; keep away from the keyboard and mouse until this says it's finished.\n", flush=True)
+    stay_awake(True)
     try:
         failed = run_cases_into(python, yasb, cases, out, title, baseline, save_baseline, keep_all, results, full)
     finally:
+        stay_awake(False)
         print("\nFinished rendering: the keyboard and mouse are yours again.", flush=True)
         if sys.platform == "win32":
             import winsound
             winsound.MessageBeep()
     return failed
+
+
+def stay_awake(on: bool) -> None:
+    """Asks Windows not to sleep, lock or turn the display off while cases run, as a video player does, and gives
+    that back at the end. A lock screen can stop the popups drawing, and sleep stops the run."""
+    if sys.platform != "win32":
+        return
+    import ctypes
+
+    continuous, system, display = 0x80000000, 0x00000001, 0x00000002
+    ctypes.windll.kernel32.SetThreadExecutionState(continuous | (system | display if on else 0))
 
 
 def run_cases_into(python: str, yasb: Path, cases: list[Path], out: Path, title: str, baseline: Path | None,
