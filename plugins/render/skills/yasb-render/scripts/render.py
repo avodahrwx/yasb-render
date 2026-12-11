@@ -103,7 +103,7 @@ sys.path.insert(0, str(yasb / "src" if (yasb / "src").is_dir() else yasb))
 from PyQt6.QtCore import (  # noqa: E402
     QEventLoop, QObject, QPointF, QRect, QRectF, Qt, QTimer, QUrl, qInstallMessageHandler,
 )
-from PyQt6.QtGui import QColor, QGuiApplication, QImage, QPainter, QPalette, QPen  # noqa: E402
+from PyQt6.QtGui import QColor, QCursor, QGuiApplication, QImage, QPainter, QPalette, QPen  # noqa: E402
 from PyQt6.QtNetwork import QNetworkAccessManager, QNetworkRequest  # noqa: E402
 from PyQt6.QtQml import QQmlComponent, QQmlEngine, QQmlExpression, QQmlNetworkAccessManagerFactory  # noqa: E402
 from PyQt6.QtQuick import QQuickItem, QQuickWindow  # noqa: E402
@@ -242,6 +242,10 @@ def on_message(_mode: object, context: object, message: str) -> None:
 
 qInstallMessageHandler(on_message)
 app = QGuiApplication(["render", "-style", "FluentWinUI3"])
+# The real pointer, wherever the user left it, can rest where a popup opens and show a hover tooltip in its pictures:
+# it waits in the middle of the screen, clear of the bar and the popups, and goes back at the end
+pointer_was = QCursor.pos()
+QCursor.setPos(app.primaryScreen().geometry().center())
 app.styleHints().setColorScheme(Qt.ColorScheme.Dark if case.get("scheme", "dark") == "dark" else Qt.ColorScheme.Light)
 # Windows' accent color, which themes read through SystemPalette: the same on every PC, so results repeat
 palette = app.palette()
@@ -1107,6 +1111,28 @@ def names_addon(message: str) -> bool:
     return any(path in message for path in addon_paths)
 
 
+def unexpected(message: str) -> bool:
+    """A warning that names an addon's file and that the case doesn't list in allow."""
+    return names_addon(message) and not any(re.search(pattern, message) for pattern in case.get("allow", []))
+
+
+def run_actions() -> None:
+    for action in case.get("actions", []):
+        target = widgets[action["widget"]]
+        expression = QQmlExpression(engine.contextForObject(target), target, action["eval"])
+        expression.evaluate()
+        if expression.hasError():
+            finding("case", f"action {action['eval']}: {expression.error().toString()}")
+    if case.get("actions"):
+        wait(800)
+
+
+def pinned(widget: QObject) -> bool:
+    """Whether the widget's popup is pinned open, such as while changes wait to be saved: a click doesn't close it."""
+    return any("BackdropPopup" in child.metaObject().className() and child.property("pinned")
+               for child in widget.findChildren(QObject))
+
+
 def live_processes() -> list:
     return [process for process in (ref() for ref in process_objects)
             if process is not None and not sip.isdeleted(process)]
@@ -1184,11 +1210,17 @@ def reload_widgets() -> None:
         if popup is not None:
             popup.metaObject().invokeMethod(popup, "open")
     wait(int(case.get("wait", 4000)))
+    # A slow PC can take longer to open it again, as it can the first time
+    for _ in range(40):
+        if popup_windows():
+            break
+        wait(250)
+    run_actions()
     count = len(popup_windows())
     if count != 1:
         finding("reload", f"after reloading, {count} windows showed, not 1 ({window_names(popup_windows())})"
                 + (f", {leftover} of them left from before" if leftover else ""))
-    reload_warnings.extend(message for message in messages[before:] if names_addon(message))
+    reload_warnings.extend(message for message in messages[before:] if unexpected(message))
     for message in reload_warnings:
         finding("reload", f"after reloading: {message}", warning=message)
     if not other_widgets:
@@ -1209,7 +1241,9 @@ def reload_widgets() -> None:
 # With --full, after the pictures: click the widget with its popup open, which should close it, and again, which
 # should open it once; then remove the widget, as YASB does when it reloads one, which should leave nothing behind
 removal_warnings: list[str] = []
-if args.full and opened and shown and not already:
+if args.full and opened and shown and not already and pinned(widgets[opened]):
+    finding("reopen", "the popup is pinned open, so the --full steps were skipped", severity="note")
+elif args.full and opened and shown and not already:
     widget = widgets[opened]
     click_widget(widget)
     wait(700)
@@ -1239,7 +1273,7 @@ if args.full and opened and shown and not already:
         if left:
             finding("left-behind", f"removing the widget left {len(left)} window{'s' if len(left) > 1 else ''} on the "
                     "screen")
-        removal_warnings = [message for message in messages[before:] if names_addon(message)]
+        removal_warnings = [message for message in messages[before:] if unexpected(message)]
         for message in removal_warnings:
             finding("left-behind", f"removing the widget logged: {message}", warning=message)
         reload_widgets()
@@ -1280,6 +1314,7 @@ report["conditions"] = {"theme": theme_id, "scheme": case.get("scheme", "dark"),
 
 for window in app.topLevelWindows():
     window.hide()
+QCursor.setPos(pointer_was)
 shutil.rmtree(root, ignore_errors=True)
 print(json.dumps({"name": name, "failures": len(failures)}), flush=True)
 # Straight out: Qt's teardown at interpreter exit sometimes crashes, after the report is already written
