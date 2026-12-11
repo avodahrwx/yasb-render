@@ -233,6 +233,7 @@ from PyQt6 import sip  # noqa: E402
 
 from core.qml_types import register_qml_types  # noqa: E402  # type: ignore
 from core.services.process import process as process_module  # noqa: E402  # type: ignore
+from core.utils import notifier as notifier_module  # noqa: E402  # type: ignore
 from settings import QML_IMPORT_PATH  # noqa: E402  # type: ignore
 
 # Every Process the addons make, and every program they run, with when: to see what runs while nobody looks, and
@@ -383,6 +384,27 @@ app.styleHints().setColorScheme(Qt.ColorScheme.Dark if case.get("scheme", "dark"
 palette = app.palette()
 palette.setColor(QPalette.ColorRole.Accent, QColor(case.get("accent", "#0078D4")))
 app.setPalette(palette)
+# Notifier.toast and Notifier.playSound would show a real Windows toast and play a sound on the user's PC: they're
+# kept here instead, with what they'd have shown
+notified: list[str] = []
+
+
+class QuietToasts:
+    def show(self, _icon: object, title: str, message: str) -> None:
+        notified.append(f"toast: {title}: {message}")
+
+
+class QuietSound:
+    SND_FILENAME = SND_ASYNC = SND_NODEFAULT = 0
+
+    @staticmethod
+    def PlaySound(sound: object, _flags: int) -> None:  # noqa: N802
+        if sound:
+            notified.append(f"sound: {Path(str(sound)).name}")
+
+
+notifier_module.ToastNotifier = QuietToasts
+notifier_module.winsound = QuietSound
 register_qml_types()
 engine = QQmlEngine()
 blocked: list[str] = []
@@ -567,7 +589,8 @@ def clickable(item: QQuickItem) -> bool:
     if meta.indexOfProperty("checkable") >= 0 and meta.indexOfProperty("pressed") >= 0:
         return True
     if "QQuickMouseArea" in meta.className():
-        return number_of(item, "acceptedButtons") != 0
+        # A MouseArea's own enabled, which isEnabled() doesn't see: it's apart from the item's
+        return bool(item.property("enabled")) and number_of(item, "acceptedButtons") != 0
     return any("TapHandler" in child.metaObject().className() and child.property("enabled")
                for child in item.children())
 
@@ -1239,6 +1262,24 @@ if opened:
         elif visible.intersects(bar_window.geometry()):
             finding("placement", f"{where} covers the bar", picture=picture, edge=edge)
 
+# On the bar: a widget wider than a left or right bar, or taller than a top or bottom one, has text the bar's window
+# cuts off at its edge, which no text box overflows to show
+bar_room = bar_window.contentItem().mapRectToScene(QRectF(0, 0, bar_window.contentItem().width(),
+                                                          bar_window.contentItem().height()))
+for addon_id, widget in widgets.items():
+    for item in [widget, *descendants(widget)]:
+        if not has_text(item) or not item.isVisible() or not says_something(item.property("text")) \
+                or item.opacity() == 0 or item.width() <= 0:
+            continue
+        box = item.mapRectToScene(QRectF(0, 0, item.width(), item.height()))
+        if not bar_room.adjusted(-1, -1, 1, 1).contains(box):
+            past = max(bar_room.left() - box.left(), box.right() - bar_room.right(), bar_room.top() - box.top(),
+                       box.bottom() - bar_room.bottom())
+            finding("spill", f"bar: \"{str(item.property('text'))[:60]}\" runs {round(past)} px past the bar's "
+                    f"edge, which cuts it off", picture=f"{name}-bar.png",
+                    rect=[round(box.left()), round(box.top()), round(box.width()), round(box.height())],
+                    text=item.property("text"), window="bar")
+            break
 report.setdefault("contrast", []).extend(dict(item, window="bar") for item in bar_contrast)
 report.setdefault("colors", {}).update(colors_of(bar_window, "bar"))
 contrast_report("bar", f"{name}-bar.png", bar_contrast, theme_check)
@@ -1318,9 +1359,21 @@ def measure_idle() -> None:
 
 
 def control_label(item: QQuickItem) -> str:
-    """A control's name for a finding: its text, its accessible name, or its type."""
+    """A control's name for a finding: its text, its accessible name, or its type with the text it sits on or in, or
+    else with where it is, so two of the same type, such as two MouseAreas, read as two problems."""
     text = item.property("text") if has_text(item) else ""
-    return (text if says_something(text) else "") or attached(item, "Accessible.name") or type_name(item)
+    own = (text if says_something(text) else "") or attached(item, "Accessible.name")
+    if own:
+        return own
+    for scope in (item, item.parentItem()):
+        if scope is None:
+            continue
+        for inner in descendants(scope):
+            words = inner.property("text") if has_text(inner) and inner.isVisible() else ""
+            if says_something(words):
+                return f"{type_name(item)} on {' '.join(words.split())[:40]}"
+    corner = item.mapToScene(QPointF(0, 0))
+    return f"{type_name(item)} at {round(corner.x())}, {round(corner.y())}"
 
 
 def region_changed(before, after, area: QRectF, ratio: float) -> bool:
@@ -1618,6 +1671,8 @@ report["failures"] = failures
 report["notes"] = notes
 report["findings"] = found
 report["situation"] = case.get("situation", "")
+# Toasts and sounds the addon asked for, which were kept from the user's PC
+report["notified"] = notified
 report["conditions"] = {"theme": theme_id, "scheme": case.get("scheme", "dark"), "edge": edge,
                         "scale": case.get("scale", 1), "revision": case_revision, "accent": case.get("accent", "#0078D4"),
                         "screen": case.get("screen"), "bars": int(case.get("bars", 1)), "full": args.full,

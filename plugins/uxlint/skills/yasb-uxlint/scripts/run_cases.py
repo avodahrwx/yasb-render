@@ -322,7 +322,8 @@ def main() -> int:
                              "processors, up to 6")
     parser.add_argument("--yes", action="store_true", help="start without asking; the user has already agreed")
     args = parser.parse_args()
-    cases = sorted(Path(args.cases).resolve().glob("*.json"))
+    # Every JSON file but uxlint.json, which holds what the cases share
+    cases = sorted(path for path in Path(args.cases).resolve().glob("*.json") if path.name != "uxlint.json")
     screen = "none" if args.offscreen else "all"
     # Run in a terminal, ask first when windows will open over whatever the user is doing
     showing = len(screen_cases(cases, screen))

@@ -33,10 +33,10 @@ The specs behind these checks are in the yasb-uxlint repository's [docs/specs](h
 | Unnamed controls | A switch or check box has no text and no `Accessible.name`, so a screen reader can't name it | Failure | Every run |
 | Click targets | Something you click is smaller than 24 × 24 px and too close to the next thing you can click (WCAG 2.5.8) | Failure | Every run |
 | Small screens | With `"screen": {"width": 1366, "height": 768}`, the popup is bigger than the room beside the bar on that screen at the case's scale, and nothing in it scrolls. The real screen isn't changed: a popup with something that scrolls is taken to fit | Failure | Every run |
-| Spilling text | Text that isn't shortened or wrapped runs over other text, a control or its container's edge | Failure | Every run |
+| Spilling text | Text that isn't shortened or wrapped runs over other text, a control or its container's edge, or text on the bar runs past the bar's edge, as a widget laid out in a row does on a left or right bar | Failure | Every run |
 | Layout jumps | The popup, or something in it, moves or resizes by more than 4 px after it opens | Note | Every run |
 | Small text | Text is smaller than 11 px | Note | Every run |
-| Keyboard | In the open popup, Tab never reaches a control, such as a Rectangle with a MouseArea, or Escape doesn't close the popup (WCAG 2.1.1). A popup with no controls passes | Failure | Every run |
+| Keyboard | In the open popup, Tab never reaches a control, such as a Rectangle with a MouseArea, or Escape doesn't close the popup (WCAG 2.1.1). A popup with no controls passes. A disabled control, such as a MouseArea with `enabled: false`, doesn't count | Failure | Every run |
 | Visible focus | A control has the keyboard focus but looks no different (WCAG 2.4.7) | Note | Every run |
 | Focus out of sight | Tab moves the focus to a control scrolled or cut out of view, and nothing scrolls to it (WCAG 2.4.11) | Failure | Every run |
 | Focus ring cut off | A parent that clips, such as a list or a section sliding open, cuts off part of a control's focus ring | Note | Every run |

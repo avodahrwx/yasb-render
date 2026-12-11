@@ -46,13 +46,14 @@ changed pixels in magenta beside it, so a change nobody meant to make shows up e
 picture that shows the date or time changes every day; expect those.
 
 Keep the cases with the addon, in a `.uxlint-tests` folder in its repository: a `make-cases.py` that writes the cases
-and their fixtures, run again before each run when they hold times relative to now, and
-[assets/print-json.ps1](assets/print-json.ps1) copied beside it. Leave the cases, fixtures and pictures out of git,
-and run with `--runs .uxlint-tests/out` instead of `--out`: each run goes in `runs/<date and time>`, compared with the
-newest baseline, `--save-baseline <version>` keeps one there, and `latest.html` opens the newest report.
+and their fixtures, run again before each run when they hold times relative to now, and, when the addon runs a script,
+[assets/print-json.ps1](assets/print-json.ps1) copied beside it. For someone else's addon, which isn't yours to change,
+keep the same layout in a folder of your own beside a copy of the addon. Leave the cases, fixtures and pictures out of
+git, and run with `--runs .uxlint-tests/out` instead of `--out`: each run goes in `runs/<date and time>`, compared with
+the newest baseline, `--save-baseline <version>` keeps one there, and `latest.html` opens the newest report.
 
-Cases render on the screen, about 15 seconds a case. While they run, the bar and popups are real windows, and a key
-pressed or a click made meanwhile can land in them and spoil a picture. Before every run:
+Cases render on the screen, about 15 seconds a case, or about 40 with `--full`. While they run, the bar and popups are
+real windows, and a key pressed or a click made meanwhile can land in them and spoil a picture. Before every run:
 
 1. Tell the user how many cases will open on their screen and about how long that takes, and that they should keep
    away from the keyboard and mouse until you say they're free.
@@ -66,10 +67,11 @@ pressed or a click made meanwhile can land in them and spoil a picture. Before e
 platform has no dark mode, so it leaves dark cases out, and it has no see-through check. Use it for a quick look while
 the user works, never as the check before a release.
 
-Before the run on the screen, render one light case of each situation with `--offscreen` and look at its popup
-picture. A fake that didn't take, such as a server the addon never reached, often shows as an error state ("couldn't
-be read", "N/A", "Can't reach…") in a case that still passes. Fix the case until each picture shows the situation it
-names, then ask for the run on the screen.
+Before the run on the screen, copy one light case of each situation into a folder beside the cases folder, so their
+relative paths still hold, run it with `run_cases.py --offscreen --keep-all`, and look at each popup picture. A fake
+that didn't take, such as a server the addon never reached, often shows as an error state ("couldn't be read", "N/A",
+"Can't reach…") in a case that still passes. Fix the case until each picture shows the situation it names, then ask for
+the run on the screen.
 
 ## 1. Write the cases
 
@@ -79,6 +81,7 @@ key; these are the ones you'll use most:
 ```json
 {
   "name": "weather-no-network-light-left",
+  "situation": "The forecast service is down",
   "addons": { "john.weather": "../../weather" },
   "widgets": ["john.weather"],
   "open": "john.weather",
@@ -108,22 +111,26 @@ Cover each of these, and every combination that could interact:
   addon. Fake each one, as below.
 - **States:** empty, one, many; warnings and errors; anything waiting for the user, like an unsaved change.
 
-Name each case after its conditions, so the report reads at a glance.
+Name each case after its conditions, and give it a `situation` in plain words, which the report shows: "The forecast
+service is down", not the conditions, which it adds itself.
 
 That comes to 20 to 40 cases for a widget: each situation under two themes and both modes, then the first situation
-on the other edges, at 150% and 200%, on a fresh start, on a small screen and on two bars. A few cases in dark and
+on the other edges, at 150% and 200%, on a fresh start, on a small screen and on two bars, in YASB's default theme
+and dark mode, with one light case on a left bar so that `--offscreen` sees a bar on its side. A few cases in dark and
 light on one theme are not a check of the addon; don't cut the list down to save time without saying so. A widget
 with no popup leaves out `open`, and its cases show the bar alone. A theme from yasb-addons whose manifest has no
 `type` is installed as a theme when its id is the case's `theme`.
 
 ## 2. Fake everything that touches the system
 
-A case must never change the user's PC or reach a real service. Read the addon first, every QML and script file,
-and list what it touches: each `Process` command, `XMLHttpRequest` address, `FileStore` and `DataFolder` path,
+A case must never change the user's PC or reach a real service. Read the addon first, every QML and script file, and
+list what it touches: each `Process` command, `XMLHttpRequest` address, `FileStore` and `DataFolder` path,
 `Environment.value`, file path in its settings, and anything its scripts read, such as a program's sign-in under the
-home folder. Each is a requirement to fake, and its answers are states to cover. `render.py` gives the case its own
-home, `%APPDATA%` and `%LOCALAPPDATA%`, so a path under them finds the case's files, never the user's; anything else,
-such as `C:\ProgramData` or the registry, needs a fake.
+home folder. Each is a requirement to fake, and its answers are states to cover. `Notifier.toast` and
+`Notifier.playSound` are kept from the user: the case's report lists them under `notified`, so a case can show that one
+was asked for. A `Hotkey` isn't registered, as the stand-in bar doesn't register hotkeys. `render.py` gives the case its
+own home, `%APPDATA%` and `%LOCALAPPDATA%`, so a path under them finds the case's files, never the user's; anything
+else, such as `C:\ProgramData` or the registry, needs a fake.
 
 - **A script the addon runs,** such as a PowerShell file: swap it for
   [assets/print-json.ps1](assets/print-json.ps1) with `replace`, and put the output it should print next to it as
@@ -147,7 +154,8 @@ such as `C:\ProgramData` or the registry, needs a fake.
   address, and swap the copy in with `replace`.
 - **A token or other environment variable:** set it in `env`, with a fake value.
 - **Data the addon keeps:** write it under the temporary root with `files`, such as
-  `"local/YASB/data/john.weather/cache.json"`, where a `DataFolder` finds it. `local/` is `%LOCALAPPDATA%` and
+  `"local/YASB/data/john.weather/cache.json"`, where a `DataFolder` finds it: the folder after `data/` is the addon's
+  id. `local/` is `%LOCALAPPDATA%` and
   `home/` the home folder, so a file the addon reads from a setting, such as `%LOCALAPPDATA%/john/config.txt`, goes
   at `local/john/config.txt`.
 - **A state reached by using the popup:** run QML with `actions` after it opens, in the widget's own scope, such as
@@ -185,7 +193,8 @@ It also fails on these things users run into, in every window the popup opens:
   what it does: `Accessible.name` is for screen readers, so add `ToolTip.text` too.
 - A check box or switch with no text and no `Accessible.name`.
 - A click target under 24 × 24 px with another target too close (WCAG 2.5.8).
-- Text that is neither elided nor wrapped running over other text, a control or the window's edge.
+- Text that is neither elided nor wrapped running over other text, a control or the window's edge, and text on
+  the bar that runs past the bar's edge, as a widget laid out in a row does on a bar on the left or right.
 - With `screen`, a popup bigger than that screen's room beside the bar, with nothing in it that scrolls.
 - A control in the open popup that Tab never reaches, usually a Rectangle with a MouseArea, and a popup Escape
   doesn't close. Use Qt Quick's controls, or give the Rectangle `activeFocusOnTab`, `Keys` handlers and an
