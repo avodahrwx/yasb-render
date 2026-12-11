@@ -1182,6 +1182,24 @@ def region_changed(before, after, area: QRectF, ratio: float) -> bool:
     return before.copy(rect) != after.copy(rect)
 
 
+def holds(focus: QQuickItem, item: QQuickItem) -> bool:
+    """Whether focus on one item is focus on a control: the control itself, an item inside it, or a parent it fills,
+    such as a header that takes the focus with a MouseArea over it. A list with many controls in it isn't."""
+    if focus is item:
+        return True
+    current = focus.parentItem()
+    while current is not None:
+        if current is item:
+            return True
+        current = current.parentItem()
+    if not related(item, focus):
+        return False
+    inner = item.mapRectToScene(QRectF(0, 0, item.width(), item.height()))
+    outer = focus.mapRectToScene(QRectF(0, 0, focus.width(), focus.height()))
+    return all(abs(a - b) <= 2 for a, b in ((inner.left(), outer.left()), (inner.top(), outer.top()),
+                                            (inner.right(), outer.right()), (inner.bottom(), outer.bottom())))
+
+
 def keyboard_check(window: QQuickWindow, where: str, picture: str) -> None:
     """In an open popup: Tab must reach every control, a focused control should look focused, and Escape must close
     the popup. Only controls count, so a popup that only shows information passes."""
@@ -1193,6 +1211,7 @@ def keyboard_check(window: QQuickWindow, where: str, picture: str) -> None:
     wait(300)
     ratio = window.devicePixelRatio()
     reached: list[QQuickItem] = []
+    focused: list[QQuickItem] = []
     hidden: list[QQuickItem] = []
     previous_image = window.grabWindow()
     previous_focus: QQuickItem | None = None
@@ -1202,25 +1221,27 @@ def keyboard_check(window: QQuickWindow, where: str, picture: str) -> None:
         wait(120)
         focus = window.activeFocusItem()
         image = window.grabWindow()
-        if previous_focus is not None and any(previous_focus is item for item in reached[-1:]):
-            # The control that had focus should look different once focus has moved on
+        owner = None if focus is None else next((item for item in controls if holds(focus, item)), None)
+        # The control that had focus should look different once focus has moved to another one; when focus stays
+        # where it was, as with a single control, there's nothing to compare
+        if previous_focus is not None and owner is not None and owner is not previous_focus:
             if not region_changed(previous_image, image, previous_focus.mapRectToScene(
                     QRectF(0, 0, previous_focus.width(), previous_focus.height())), ratio):
                 hidden.append(previous_focus)
         previous_focus, previous_image = None, image
         if focus is None:
             continue
+        focused.append(focus)
         pointer = sip.unwrapinstance(focus)
         if first_focus == pointer:
             break
         first_focus = first_focus or pointer
-        owner = next((item for item in controls if item is focus or related(item, focus)), None)
         if owner is not None:
             if not any(owner is item for item in reached):
                 reached.append(owner)
             previous_focus = owner
     for item in controls:
-        if not any(item is other or related(item, other) for other in reached):
+        if not any(holds(focus, item) for focus in focused):
             area = visible_area(item)
             finding("keyboard", f"{where}: Tab never reaches \u201c{control_label(item)}\u201d", picture=picture,
                     rect=[round(area.left()), round(area.top()), round(area.width()), round(area.height())],
