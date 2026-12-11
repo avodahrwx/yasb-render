@@ -11,11 +11,8 @@ The `yasb-uxlint` skill is for any YASB 3 author. It teaches an AI coding agent 
 whatever the addon reads from or changes, render them, and look at every picture. Its scripts work without an agent
 too.
 
-The release check is for my own addons: [Prefs](https://github.com/avodahrwx/yasb-addons-prefs),
-[Displays](https://github.com/avodahrwx/yasb-addons-displays), [Drives](https://github.com/avodahrwx/yasb-addons-drives)
-and [Tasks](https://github.com/avodahrwx/yasb-addons-tasks). I run it before every release.
-
-[The list of checks](plugins/uxlint/skills/yasb-uxlint/references/checks.md), part of the skill, lists every check, what makes it fail, and which ones need `--full`.
+[The list of checks](plugins/uxlint/skills/yasb-uxlint/references/checks.md), part of the skill, lists every check, what
+makes it fail, and which ones need `--full`.
 
 ## The yasb-uxlint skill
 
@@ -65,33 +62,30 @@ scale, whatever Windows' display scaling is.
 
 `--offscreen` renders in memory instead, so nothing shows and you can keep working, several cases at a time (one for
 every four processors, up to six, or `--jobs`). It renders only light cases: Qt's offscreen platform has no theme, so it
-can't do dark mode, and a dark case there would render light. It also has no see-through check, as its software
-renderer blends see-through backgrounds otherwise than YASB does on the screen. Everything happens in a temporary folder: nothing of
-yours is read or written.
+can't do dark mode, and a dark case there would render light. It also has no see-through check, as its software renderer
+blends see-through backgrounds otherwise than YASB does on the screen. Everything happens in a temporary folder: nothing
+of yours is read or written.
 
-## The release check
+## Keeping an addon's cases
 
-With the addon repositories, and [Catelier](https://github.com/avodahrwx/catelier) for its theme, checked out next to
-this one:
+Keep the cases with the addon, in a `.uxlint-tests` folder: a script that writes them, and their fixtures, written
+again before each run when they hold times relative to now. Run them with `--runs`, which keeps every run in
+`runs/<date and time>`, compares it with the newest baseline, and makes `latest.html` open its report. At a release,
+`--save-baseline <version>` keeps the whole run as a baseline, and later runs flag every picture that changed from it:
 
 ```powershell
-python release-check.py --yasb <YASB repository>
+python .uxlint-tests/make-cases.py
+python <skill>/scripts/run_cases.py --yasb <YASB> --cases .uxlint-tests/cases --runs .uxlint-tests/out --full
 ```
 
-Each addon's requirements and states run under both themes and both modes, then its first case on every bar edge, at
-150% and 200%, and on a fresh start. Every case also runs the checks that [the list of checks](plugins/uxlint/skills/yasb-uxlint/references/checks.md) marks `--full`, so a
-run takes about 40 minutes, all on the screen. `--only
-drives,prefs` runs some of the addons.
-
-`--every-combination` runs every case under every theme, mode, bar edge, scale and fresh start: about 2,500 cases. That
-takes a day or more, and the bars and popups keep the screen busy the whole time, so start it when you're going away
-for the weekend. A release doesn't need it.
-
-Each run goes in `out/runs/<date and time>`, and `out/latest.html` opens its report. Only cases with something to
-look at keep their pictures. At a release, `--save-baseline <name>` keeps the whole run in `out/baselines/<name>`, and
-later runs flag every picture that changed from the newest baseline. `out` isn't committed.
-Fake scripts stand in for `drives.ps1` and `displays.ps1`, and fake servers for LibreHardwareMonitor and the task
-services.
+My own addons do this, each in its repository:
+[Prefs](https://github.com/avodahrwx/yasb-addons-prefs/tree/main/.uxlint-tests),
+[Displays](https://github.com/avodahrwx/yasb-addons-displays/tree/main/.uxlint-tests),
+[Drives](https://github.com/avodahrwx/yasb-addons-drives/tree/main/.uxlint-tests) and
+[Tasks](https://github.com/avodahrwx/yasb-addons-tasks/tree/main/.uxlint-tests). Each covers its addon's situations
+under YASB's default theme and Purrlescence, in both modes, then its first situation on every bar edge, at 150% and
+200%, on a fresh start, on a small screen and on two bars, with every check `--full` adds: 10 to 15 minutes an addon, on
+the screen.
 
 The design is in [docs/specs](docs/specs).
 

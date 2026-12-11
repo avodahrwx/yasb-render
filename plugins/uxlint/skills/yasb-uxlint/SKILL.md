@@ -27,7 +27,8 @@ a stand-in bar at the chosen screen edge, loads the widgets and opens the popup.
 `<name>-popup.png`, and writes `<name>.json` with any failures. Nothing of the user's is read or written.
 
 [scripts/run_cases.py](scripts/run_cases.py) runs every case in a folder and writes `report.html` and `report.md`.
-The report opens with a verdict and a table by addon, then lists each problem once under its kind, such as text too
+The report opens with a verdict and what was tested: each addon's situations, the themes, modes, edges and scales
+they ran under, and the checks. Then comes a table by addon, then it lists each problem once under its kind, such as text too
 faint to read, with what it means, who it affects, how to fix it and the WCAG rule where there is one, the
 conditions it shows up under, and a close-up with the spot marked. `report.md` has the same without pictures, for an
 issue or a message. [scripts/report.py](scripts/report.py) writes them again from a folder of case reports:
@@ -42,6 +43,12 @@ Only cases with a failure, a note or a changed picture keep their pictures; the 
 baseline. Later runs with `--baseline <folder>` flag each picture that changed, with the baseline's picture and the
 changed pixels in magenta beside it, so a change nobody meant to make shows up even when every check passes. A
 picture that shows the date or time changes every day; expect those.
+
+Keep the cases with the addon, in a `.uxlint-tests` folder in its repository: a `make-cases.py` that writes the cases
+and their fixtures, run again before each run when they hold times relative to now, and
+[assets/print-json.ps1](assets/print-json.ps1) copied beside it. Leave the cases, fixtures and pictures out of git,
+and run with `--runs .uxlint-tests/out` instead of `--out`: each run goes in `runs/<date and time>`, compared with the
+newest baseline, `--save-baseline <version>` keeps one there, and `latest.html` opens the newest report.
 
 Cases render on the screen, about 15 seconds a case. While they run, the bar and popups are real windows, and a key
 pressed or a click made meanwhile can land in them and spoil a picture. Before every run:

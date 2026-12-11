@@ -3,6 +3,11 @@ finding means, and where it happens.
 
     python run_cases.py --yasb <YASB repository or install folder> --cases <folder> --out <folder>
                         [--baseline <folder>] [--save-baseline <folder>] [--keep-all]
+    python run_cases.py --yasb <YASB> --cases <folder> --runs <folder> --full [--save-baseline <name>]
+
+With --runs, each run goes in <folder>/runs/<date and time> and is compared with the newest baseline in
+<folder>/baselines; --save-baseline <name> keeps it there, such as at a release, and <folder>/latest.html opens the
+newest report.
 
 A case is flagged when it failed, has notes, or, with --baseline, its pictures changed from the baseline's. Only
 flagged cases keep their pictures; the report lists the others by name. --save-baseline copies every picture of the
@@ -12,6 +17,7 @@ their name before the first "-", such as "weather" for "weather-offline-light". 
 
 import argparse
 import colorsys
+import datetime
 import json
 import re
 import shutil
@@ -295,9 +301,14 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--yasb", required=True, help="YASB's repository with its packages, or its install folder")
     parser.add_argument("--cases", required=True, help="the folder of case files")
-    parser.add_argument("--out", required=True, help="the folder for the pictures and the report")
-    parser.add_argument("--baseline", help="a folder of earlier pictures to compare with")
-    parser.add_argument("--save-baseline", help="a folder to copy every picture of this run to")
+    where = parser.add_mutually_exclusive_group(required=True)
+    where.add_argument("--out", help="the folder for the pictures and the report")
+    where.add_argument("--runs", help="a folder that keeps every run, in runs/<date and time>, and baselines/: each "
+                                      "run is compared with the newest baseline, and latest.html opens its report")
+    parser.add_argument("--baseline", help="a folder of earlier pictures to compare with; with --runs, a baseline's "
+                                           "name, instead of the newest")
+    parser.add_argument("--save-baseline", help="a folder to copy every picture of this run to; with --runs, a name "
+                                                "for it among the baselines, such as the version")
     parser.add_argument("--keep-all", action="store_true", help="keep the pictures of cases with nothing flagged")
     parser.add_argument("--title", default="YASB render report", help="the report's title")
     parser.add_argument("--full", action="store_true",
@@ -322,10 +333,32 @@ def main() -> int:
         except (KeyboardInterrupt, EOFError):
             print("\nStopped; nothing was rendered.")
             return 2
-    failed = run_all(Path(args.yasb).resolve(), cases, Path(args.out).resolve(), args.title,
-                     baseline=Path(args.baseline).resolve() if args.baseline else None,
-                     save_baseline=Path(args.save_baseline).resolve() if args.save_baseline else None,
-                     keep_all=args.keep_all, full=args.full, screen=screen, jobs=args.jobs)
+    if args.runs:
+        runs = Path(args.runs).resolve()
+        out = runs / "runs" / datetime.datetime.now().strftime("%Y-%m-%d-%H%M%S")
+        baselines = runs / "baselines"
+        if args.baseline:
+            baseline = baselines / args.baseline
+            if not baseline.is_dir():
+                parser.error(f"no baseline {args.baseline} in {baselines}")
+        else:
+            saved = sorted(folder for folder in baselines.glob("*") if folder.is_dir()) if baselines.is_dir() else []
+            baseline = saved[-1] if saved else None
+        save_baseline = baselines / args.save_baseline if args.save_baseline else None
+        if baseline:
+            print(f"Comparing with the baseline {baseline.name}")
+    else:
+        out = Path(args.out).resolve()
+        baseline = Path(args.baseline).resolve() if args.baseline else None
+        save_baseline = Path(args.save_baseline).resolve() if args.save_baseline else None
+    failed = run_all(Path(args.yasb).resolve(), cases, out, args.title, baseline=baseline,
+                     save_baseline=save_baseline, keep_all=args.keep_all, full=args.full, screen=screen,
+                     jobs=args.jobs)
+    if args.runs:
+        # latest.html opens the newest run's report
+        (runs / "latest.html").write_text(
+            f"<!DOCTYPE html><meta http-equiv='refresh' content='0; url=runs/{out.name}/report.html'>\n",
+            encoding="utf-8")
     return 1 if failed else 0
 
 
