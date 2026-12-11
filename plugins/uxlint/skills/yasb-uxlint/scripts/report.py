@@ -664,7 +664,10 @@ def write_html(out: Path, cases: list[dict], title: str, baseline: Path | None) 
                     if shots else "<span class='small'>Not kept</span>")
         scale = conditions.get("scale")
         parts.append(f"<tr><td class='result'>{result}</td><td>{e(group_of(case).capitalize())}</td>"
-                     f"<td>{e(situation_of(case))}</td>"
+                     f"<td>{e(situation_of(case))}"
+                     + ("".join(f"<br><span class='small'>Kept from the PC: {e(asked)}</span>"
+                                for asked in case.get("notified", [])[:3]))
+                     + "</td>"
                      f"<td>{e(theme_name(conditions['theme'])) if 'theme' in conditions else ''}</td>"
                      f"<td>{e(conditions.get('scheme', ''))}</td><td>{e(conditions.get('edge', ''))}</td>"
                      f"<td>{str(round(float(scale) * 100)) + '%' if scale is not None else ''}</td>"

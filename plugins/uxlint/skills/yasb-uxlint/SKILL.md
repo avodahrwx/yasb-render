@@ -12,7 +12,7 @@ the left, 150% scaling, a missing program it reads from, a state the author neve
 bar item and popup under each of those, checks what it can, and leaves pictures for you to look at.
 
 Write the addon itself by the `yasb` skill. Compile it with that skill's `check.py` first: this skill finds problems
-that only show when the addon runs.
+that only show when the addon runs. Without the `yasb` skill installed, skip that step and say so.
 
 ## How it works
 
@@ -45,12 +45,25 @@ baseline. Later runs with `--baseline <folder>` flag each picture that changed, 
 changed pixels in magenta beside it, so a change nobody meant to make shows up even when every check passes. A
 picture that shows the date or time changes every day; expect those.
 
-Keep the cases with the addon, in a `.uxlint-tests` folder in its repository: a `make-cases.py` that writes the cases
-and their fixtures, run again before each run when they hold times relative to now, and, when the addon runs a script,
-[assets/print-json.ps1](assets/print-json.ps1) copied beside it. For someone else's addon, which isn't yours to change,
-keep the same layout in a folder of your own beside a copy of the addon. Leave the cases, fixtures and pictures out of
-git, and run with `--runs .uxlint-tests/out` instead of `--out`: each run goes in `runs/<date and time>`, compared with
-the newest baseline, `--save-baseline <version>` keeps one there, and `latest.html` opens the newest report.
+Keep the cases with the addon, in a `.uxlint-tests` folder in its repository, laid out like this, so the paths in the
+cases, which are relative to each case file, hold:
+
+```
+.uxlint-tests/
+  make-cases.py     writes cases/ and fixtures/; run it again before each run when they hold times relative to now
+  cases/            one JSON file per case; run_cases.py reads only the top level, and a uxlint.json there holds
+                    what every case shares
+  fixtures/         the files the cases name, as "../fixtures/<file>", and copies of addon files swapped in
+  check/            one light case of each situation, for the offscreen check below
+  out/              the runs, with --runs
+  print-json.ps1    a copy of assets/print-json.ps1, only when a case fakes one of the addon's scripts
+```
+
+For someone else's addon, which isn't yours to change, keep the same layout in a folder of your own beside a copy of
+the addon. Leave `cases/`, `fixtures/`, `check/` and `out/` out of git. Run with `--cases .uxlint-tests/cases` and
+`--runs .uxlint-tests/out` instead of `--out`: each run goes in `runs/<date and time>`, compared with the newest
+baseline, `--save-baseline <version>` keeps one there, and `latest.html` opens the newest report. `--keep-all` also
+keeps a close-up of each finding, so a run with it can hold hundreds of pictures.
 
 Cases render on the screen, about 15 seconds a case, or about 40 with `--full`. While they run, the bar and popups are
 real windows, and a key pressed or a click made meanwhile can land in them and spoil a picture. Before every run:
@@ -67,11 +80,13 @@ real windows, and a key pressed or a click made meanwhile can land in them and s
 platform has no dark mode, so it leaves dark cases out, and it has no see-through check. Use it for a quick look while
 the user works, never as the check before a release.
 
-Before the run on the screen, copy one light case of each situation into a folder beside the cases folder, so their
-relative paths still hold, run it with `run_cases.py --offscreen --keep-all`, and look at each popup picture. A fake
-that didn't take, such as a server the addon never reached, often shows as an error state ("couldn't be read", "N/A",
-"Can't reach…") in a case that still passes. Fix the case until each picture shows the situation it names, then ask for
-the run on the screen.
+Before the run on the screen, copy one light case of each situation into `check/`, run it with `run_cases.py --offscreen
+--keep-all`, and look at each popup picture. That's the check; running every light case offscreen as well is up to you.
+A fake that didn't take, such as a server the addon never reached, often shows as an error state ("couldn't be read",
+"N/A", "Can't reach…") in a case that still passes. Fix the case until each picture shows the situation it names, then
+ask for the run on the screen. What offscreen can't show waits for that run: every dark case, the see-through check, and
+parts the FluentWinUI3 style draws from images, such as a ComboBox's open list, which offscreen draws dark even in a
+light case; don't report contrast on those from an offscreen picture.
 
 ## 1. Write the cases
 
@@ -111,8 +126,11 @@ Cover each of these, and every combination that could interact:
   addon. Fake each one, as below.
 - **States:** empty, one, many; warnings and errors; anything waiting for the user, like an unsaved change.
 
-Name each case after its conditions, and give it a `situation` in plain words, which the report shows: "The forecast
-service is down", not the conditions, which it adds itself.
+Name each case `<addon>-<situation>-<theme>-<mode>-<edge>-<scale>-r<revision>`, such as
+`weather-offline-nord-light-left-150-r1`: the report groups cases by the part before the first `-`, so start with the
+addon's short name. Give each a `situation` in plain words, which the report shows: "The forecast service is down",
+not the conditions, which it adds itself. `scheme` is dark when left out. A theme's folder can sit anywhere: give its
+path, relative or absolute, in `addons`.
 
 That comes to 20 to 40 cases for a widget: each situation under two themes and both modes, then the first situation
 on the other edges, at 150% and 200%, on a fresh start, on a small screen and on two bars, in YASB's default theme
@@ -127,7 +145,7 @@ A case must never change the user's PC or reach a real service. Read the addon f
 list what it touches: each `Process` command, `XMLHttpRequest` address, `FileStore` and `DataFolder` path,
 `Environment.value`, file path in its settings, and anything its scripts read, such as a program's sign-in under the
 home folder. Each is a requirement to fake, and its answers are states to cover. `Notifier.toast` and
-`Notifier.playSound` are kept from the user: the case's report lists them under `notified`, so a case can show that one
+`Notifier.playSound` are kept from the user: the report lists them with each test, so a case can show that one
 was asked for. A `Hotkey` isn't registered, as the stand-in bar doesn't register hotkeys. `render.py` gives the case its
 own home, `%APPDATA%` and `%LOCALAPPDATA%`, so a path under them finds the case's files, never the user's; anything
 else, such as `C:\ProgramData` or the registry, needs a fake.
@@ -158,8 +176,16 @@ else, such as `C:\ProgramData` or the registry, needs a fake.
   id. `local/` is `%LOCALAPPDATA%` and
   `home/` the home folder, so a file the addon reads from a setting, such as `%LOCALAPPDATA%/john/config.txt`, goes
   at `local/john/config.txt`.
-- **A state reached by using the popup:** run QML with `actions` after it opens, in the widget's own scope, such as
-  `"showDay(1)"`.
+- **A state reached by using the popup:** run QML with `actions` after it opens, such as `"showDay(1)"`. They run in
+  turn once the popup has opened and the case's `wait` has passed, each in the widget's own scope: its properties
+  and functions, the ids in its file, such as `eventList.rebuild()` or `currencyBox.popup.open()`, and the
+  singletons it imports, such as a store. Give an action a `"wait"` in ms when what it starts takes time, such as a
+  search that runs after a pause and then asks a server; the pictures follow 800 ms after the last.
+- **Settings:** `settings` reach the widget before its `Component.onCompleted`, lists and objects too.
+- **A service that's down or slow:** a link to a port where nothing listens, such as `http://127.0.0.1:9/`, fails at
+  once, as with no network. A route's own `"delay"` in ms holds its answer, to show a loading state; its own
+  `"status"` answers that path otherwise than the rest, such as 429 for one call only. The server's text answers
+  get its address moved to its port, so links inside them, such as images, reach it too.
 
 Generate fixtures that hold times relative to now, such as a deadline, when the cases are written.
 
@@ -251,7 +277,12 @@ Before you report a finding, make sure it's the addon's:
   cut-off text once and pass the next time.
 - Find where the color comes from. A finding in every widget at the same ratio, such as text at 3.27:1 in light mode
   on YASB's default theme, is the theme's, and white on the accent color at 4.48:1 is the FluentWinUI3 style's
-  checked and highlighted buttons. Report those once, as the theme's or the style's, not against each addon.
+  checked and highlighted buttons. Report those once, as the theme's or the style's, not against each addon. Where
+  the addon picked the color is the addon's call: a theme's tertiary color is for hints, so text the user needs in
+  it, such as an event's time, is the addon's to fix, and so is a state or accent color used as text, or text faded
+  with `opacity`.
+- A set of colors the user picks from, such as categories or calendars, stays the same in every theme by design. Put
+  them in `fixed-colors` in `uxlint.json`, with a note saying why, so the theme comparison shows only real misses.
 - A failing `expect` can mean the case is out of date, such as one that expects no settings after another addon
   started offering them. Check the case against what the addon does now before calling it a bug.
 

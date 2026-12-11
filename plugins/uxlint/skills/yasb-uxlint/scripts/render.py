@@ -13,28 +13,39 @@ A case is a JSON file. Paths in it are relative to the case file. Every key but 
       "addons": {"john.weather": "../my-weather"},     addon id: its folder; a theme or layout by its manifest type
       "widgets": ["john.weather"],                     the widgets on the bar, in order
       "theme": "default",                              "default" for YASB's own, or an installed theme's id
-      "scheme": "dark",                                "dark" or "light"
+      "scheme": "dark",                                "dark" or "light"; dark when left out
       "accent": "#0078D4",                             Windows' accent color; Windows' default blue when left out
       "edge": "top",                                   "top", "bottom", "left" or "right"
       "scale": 1.0,                                    the display scale, such as 1.5
       "revision": 1,                                   load each file under ?revision=N, as YASB does after a change
       "open": "john.weather",                          the widget whose popup to open
-      "settings": {"john.weather": {"apiUrl": "..."}}, set on a widget's settings before it's completed
+      "settings": {"john.weather": {"apiUrl": "..."}}, set on a widget's settings before Component.onCompleted,
+                                                       lists and objects too
       "replace": {"john.weather/location.ps1": "fakes/location.ps1"},  an addon's file swapped for a fake
       "files": {"local/YASB/data/x/y.json": "fixtures/y.json"},   files written under the temporary root
       "env": {"TOKEN": "fake"},                        environment variables, as YASB's .env would set them
-      "serve": [{"port": 18085, "status": 200, "routes": {"/forecast.json": "fixtures/sunny.json"}}],
-                                                       a fake server; each run gets a free port in its place, and
+      "serve": [{"port": 18085, "status": 200, "delay": 0, "routes": {"/forecast.json": "fixtures/sunny.json",
+                 "/slow.json": {"file": "fixtures/a.json", "status": 503, "delay": 3000, "type": "text/plain"}}}],
+                                                       a fake server, answering GET and POST by path without its
+                                                       query; a route is a file, or one with its own status, delay in
+                                                       ms and Content-Type, which is the file's by its extension when
+                                                       left out. Each run gets a free port in its place, and
                                                        127.0.0.1:18085 and localhost:18085 change to match, in the
-                                                       case's text and in the text files that files and replace copy,
-                                                       as does a setting that is the number 18085 alone, so cases can
-                                                       run side by side
+                                                       case's text, in the text files that files and replace copy and
+                                                       in the server's own text answers, as does a setting that is the
+                                                       number 18085 alone, so cases can run side by side
       "wait": 4000,                                    milliseconds to wait after opening the popup
-      "actions": [{"widget": "john.weather", "eval": "showDay(1)"}],  QML run after opening, before the pictures
+      "actions": [{"widget": "john.weather", "eval": "showDay(1)", "wait": 0}],  QML run in turn after opening and
+                                                       its wait, in the widget's scope, each followed by its own wait in
+                                                       ms, then 800 ms before the pictures
       "expect": [{"widget": "john.weather", "eval": "days.count > 0", "equals": true}],  QML that should be true
       "allow": ["can't be read"],                      warnings the case expects, as regular expressions
       "theme-check": false,                            fail on contrast a see-through theme loses over a desktop
       "bars": 1,                                       2 adds a second bar with the same widgets, on the opposite edge
+      "screen": {"width": 1366, "height": 768},        a smaller screen: fails a popup bigger than its room, at the
+                                                       case's scale, with nothing in it that scrolls
+      "fixed-colors": ["#ffcc00"],                     colors that stay the same in every theme by design, such as a
+                                                       logo's, left out of the theme-color comparison
       "idle-budget": {"runs": 1, "requests": 1, "timer": 1000, "interval": 30000},  --full: allowed while closed
       "skip": ["idle-cost"],                           kinds of finding to leave out of this case
       "quiet": ["per-bar"]                             kinds of finding to report as notes instead of failures
@@ -65,6 +76,7 @@ import argparse
 from collections import Counter
 import http.server
 import json
+import mimetypes
 import os
 import re
 import shutil
@@ -226,7 +238,9 @@ from PyQt6.QtCore import (  # noqa: E402
 )
 from PyQt6.QtGui import QColor, QCursor, QGuiApplication, QImage, QPainter, QPalette, QPen  # noqa: E402
 from PyQt6.QtNetwork import QNetworkAccessManager, QNetworkRequest  # noqa: E402
-from PyQt6.QtQml import QQmlComponent, QQmlEngine, QQmlExpression, QQmlNetworkAccessManagerFactory  # noqa: E402
+from PyQt6.QtQml import (  # noqa: E402
+    QQmlComponent, QQmlEngine, QQmlExpression, QQmlNetworkAccessManagerFactory, QQmlProperty,
+)
 from PyQt6.QtQuick import QQuickItem, QQuickWindow  # noqa: E402
 from PyQt6.QtTest import QTest  # noqa: E402
 from PyQt6 import sip  # noqa: E402
@@ -331,17 +345,29 @@ installed = {addon_id: snapshot(folder) for addon_id, folder in folders.items()}
 
 
 class Fake(http.server.BaseHTTPRequestHandler):
-    """Answers every request on its port with the file for its path, or the server's "default" route."""
+    """Answers every request on its port with the file for its path, or the server's "default" route. A route is a
+    file, or {"file", "status", "delay", "type"} to answer that path otherwise than the server's own status and
+    delay. A text answer gets the fake servers' addresses moved to their ports, as the case's files do."""
 
     server_version = "yasb-uxlint"
 
     def answer(self) -> None:
         server = self.server
         path = self.path.split("?", 1)[0]
-        file = server.routes.get(path, server.routes.get("default"))  # type: ignore[attr-defined]
+        route = server.routes.get(path, server.routes.get("default"))  # type: ignore[attr-defined]
+        route = route if isinstance(route, dict) else {"file": route}
+        file = route.get("file")
         body = (base / file).read_bytes() if file else b"{}"
-        self.send_response(server.status)  # type: ignore[attr-defined]
-        self.send_header("Content-Type", "application/json")
+        try:
+            body = with_ports(body.decode("utf-8"), ports).encode("utf-8")
+        except UnicodeDecodeError:
+            pass
+        delay = route.get("delay", server.delay)  # type: ignore[attr-defined]
+        if delay:
+            time.sleep(delay / 1000)
+        kind = route.get("type") or (mimetypes.guess_type(str(file))[0] if file else None) or "application/json"
+        self.send_response(route.get("status", server.status))  # type: ignore[attr-defined]
+        self.send_header("Content-Type", kind)
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
@@ -356,6 +382,7 @@ for spec in case.get("serve", []):
     server = http.server.ThreadingHTTPServer(("127.0.0.1", spec["port"]), Fake)
     server.routes = spec.get("routes", {})  # type: ignore[attr-defined]
     server.status = spec.get("status", 200)  # type: ignore[attr-defined]
+    server.delay = spec.get("delay", 0)  # type: ignore[attr-defined]
     threading.Thread(target=server.serve_forever, daemon=True).start()
 
 
@@ -531,6 +558,13 @@ def type_name(item: QObject) -> str:
     return re.sub(r"^QQuick", "", name)
 
 
+def shows_words(item: QQuickItem) -> bool:
+    """Whether a button or a list's row shows words through what's inside it, such as a contentItem of its own or a
+    delegate's labels, even with its own text empty."""
+    return any(has_text(inner) and on_screen(inner) and says_something(inner.property("text"))
+               for inner in descendants(item))
+
+
 def design_problems(window: QQuickWindow) -> list[dict]:
     """Text cut off without a tooltip, icon-only buttons without a tooltip, and check boxes or switches without text or
     an accessible name."""
@@ -546,7 +580,7 @@ def design_problems(window: QQuickWindow) -> list[dict]:
             if not has_tooltip(item):
                 problems.append({"kind": "cut off", "text": item.property("text"), "at": spot, "rect": rect})
         elif meta.indexOfProperty("checkable") >= 0 and meta.indexOfProperty("pressed") >= 0 \
-                and not says_something(item.property("text")):
+                and not says_something(item.property("text")) and not shows_words(item):
             # A button with only an icon says what it does on hover; a check box or switch sits by its own label,
             # so a name for screen readers is enough
             if item.property("checkable"):
@@ -618,7 +652,8 @@ def usability_problems(window: QQuickWindow) -> list[dict]:
     targets = [(item, area) for item, area in targets if not area.isEmpty()]
     problems = []
     for item, area in targets:
-        if area.width() >= 24 and area.height() >= 24:
+        # A target's own size: a row scrolled half out of a list is as big as it is, only partly in view
+        if item.width() >= 24 and item.height() >= 24:
             continue
         centre = area.center()
         for other, other_area in targets:
@@ -994,14 +1029,13 @@ def create(path: Path, properties: dict, settings: dict | None = None) -> QObjec
     if settings:
         target = made.property("settings")
         for key, value in settings.items():
-            if not target.setProperty(key, value):
+            # Written as QML would assign it, which also drops a default that is an expression, such as [] or ({}):
+            # set plainly, such a default would replace the value as the object completes, after Component.onCompleted
+            # had already read the default
+            setting = QQmlProperty(target, key)
+            if not setting.isValid() or not setting.write(value):
                 finding("case", f"{path.name} has no setting {key}")
     component.completeCreate()
-    # A setting whose default is an expression, such as ({}) or [], gets it while the object completes, over the
-    # value set above; set them again, so they hold. Plain values like strings and numbers were never overwritten
-    if settings:
-        for key, value in settings.items():
-            target.setProperty(key, value)
     if component.isError():
         sys.exit("\n".join(error.toString() for error in component.errors()))
     return made
@@ -1106,12 +1140,17 @@ picture_ratios[f"{name}-bar.png"] = bar_window.devicePixelRatio()
 widgets_area = holder.mapRectToScene(QRectF(0, 0, holder.width(), holder.height()))
 bar_ratio = bar_window.devicePixelRatio()
 if vertical:
-    crop = QRectF(0, widgets_area.top() - 120, bar_window.width(), widgets_area.height() + 240)
+    crop = QRectF(0, widgets_area.top() - 40, bar_window.width(), widgets_area.height() + 80)
 else:
     crop = QRectF(widgets_area.left() - 240, 0, widgets_area.width() + 480, bar_window.height())
 crop = QRectF(crop.left() * bar_ratio, crop.top() * bar_ratio, crop.width() * bar_ratio,
               crop.height() * bar_ratio).toAlignedRect().intersected(bar_image.rect())
-bar_image.copy(crop).save(str(out / f"{name}-bar-crop.png"))
+bar_crop = bar_image.copy(crop)
+# A side bar is a narrow column: twice its size, so it can be read in the report
+if vertical:
+    bar_crop = bar_crop.scaled(bar_crop.width() * 2, bar_crop.height() * 2, Qt.AspectRatioMode.KeepAspectRatio,
+                               Qt.TransformationMode.SmoothTransformation)
+bar_crop.save(str(out / f"{name}-bar-crop.png"))
 bar_contrast = contrast_findings(bar_window, bar_image)
 
 def popup_windows() -> list[QQuickWindow]:
@@ -1180,6 +1219,8 @@ if opened:
         expression.evaluate()
         if expression.hasError():
             finding("case", f"action {action['eval']}: {expression.error().toString()}")
+        # An action's own wait, such as for a search that runs after a pause, before the next action
+        wait(int(action.get("wait", 0)))
     if case.get("actions"):
         wait(800)
     shown = [window for window in app.topLevelWindows()
@@ -1313,6 +1354,8 @@ def run_actions() -> None:
         expression.evaluate()
         if expression.hasError():
             finding("case", f"action {action['eval']}: {expression.error().toString()}")
+        # An action's own wait, such as for a search that runs after a pause, before the next action
+        wait(int(action.get("wait", 0)))
     if case.get("actions"):
         wait(800)
 
@@ -1481,10 +1524,17 @@ def keyboard_check(window: QQuickWindow, where: str, picture: str) -> None:
                 rect=[round(area.left()), round(area.top()), round(area.width()), round(area.height())],
                 text=control_label(item), window=where)
     if not pinned(widgets[opened]):
-        QTest.keyClick(window, Qt.Key.Key_Escape)
-        wait(700)
+        # Escape may first clear a search field or close a list inside the popup, as it should; a user presses it
+        # again. The popup has to close within three presses
+        for _ in range(3):
+            # To the window with the focus, as a key press goes: a list opened from the popup can be a window of its own
+            focus_window = app.focusWindow()
+            QTest.keyClick(focus_window if isinstance(focus_window, QQuickWindow) else window, Qt.Key.Key_Escape)
+            wait(700)
+            if not window.isVisible():
+                break
         if window.isVisible():
-            finding("keyboard", f"{where}: Escape doesn't close the popup", window=where)
+            finding("keyboard", f"{where}: Escape doesn't close the popup, pressed three times", window=where)
 
 
 def keyboard_open_check(widget: QQuickItem) -> None:
