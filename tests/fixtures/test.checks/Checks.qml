@@ -12,7 +12,9 @@ Item {
 
     required property BarBase bar
 
-    // Made without a parent, so nothing removes it with the widget: --full finds it left on the screen
+    // Made with the bar as its parent, not the widget, so nothing removes it with the widget, as a window kept in a
+    // shared singleton stays: --full finds it left on the screen. Without a parent, QML's garbage collector could
+    // free it once the widget is gone, sooner or later depending on what else the widget holds
     property Window popup: null
 
     function togglePopup() {
@@ -33,7 +35,7 @@ Item {
         request.open("GET", "https://example.com/render-self-test")
         request.send()
         FileStore.write(Qt.resolvedUrl("notes.json"), "{}")
-        popup = popupComponent.createObject(null)
+        popup = popupComponent.createObject(root.bar)
     }
 
     // Run while nobody looks, by each bar: --full finds both, and two bars find a copy each
@@ -65,7 +67,7 @@ Item {
             x: 100
             y: 100
             width: 220
-            height: 160
+            height: 200
             color: "#ffffff"
 
             Text {
@@ -150,6 +152,37 @@ Item {
                 y: 140
                 text: "Next"
                 color: "#000000"
+            }
+
+            // A box that clips, which the button fills: the clip cuts the button's focus ring
+            Item {
+                x: 120
+                y: 165
+                width: 90
+                height: 28
+                clip: true
+
+                Button {
+                    width: 90
+                    height: 28
+                    text: "Clipped"
+                }
+            }
+
+            // A list that clips, with a button below its edge: Tab reaches it out of sight, as nothing scrolls to it
+            Item {
+                x: 10
+                y: 165
+                width: 100
+                height: 28
+                clip: true
+
+                Button {
+                    y: 40
+                    width: 100
+                    height: 28
+                    text: "Out of sight"
+                }
             }
         }
     }

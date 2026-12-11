@@ -39,6 +39,8 @@ The specs behind these checks are in [docs/specs](docs/specs).
 | Small text | Text is smaller than 11 px | Note | Every run |
 | Keyboard | In the open popup, Tab never reaches a control, such as a Rectangle with a MouseArea, or Escape doesn't close the popup (WCAG 2.1.1). A popup with no controls passes | Failure | Every run |
 | Visible focus | A control has the keyboard focus but looks no different (WCAG 2.4.7) | Note | Every run |
+| Focus out of sight | Tab moves the focus to a control scrolled or cut out of view, and nothing scrolls to it (WCAG 2.4.11) | Failure | Every run |
+| Focus ring cut off | A parent that clips, such as a list or a section sliding open, cuts off part of a control's focus ring | Note | Every run |
 | Opening from the keyboard | With the widget focused, Enter and Space don't open its popup. YASB's bar doesn't take the focus by itself, so this is a note: a hotkey is the usual way in | Note | Every run |
 
 ## YASB's rules
@@ -92,4 +94,4 @@ milliseconds, and helpers set to repeat no more often than every `interval` mill
 The kinds are the names render.py writes in each case's report: `popup`, `placement`, `network`, `qml-warning`,
 `expectation`, `case`, `contrast`, `see-through`, `cut-off`, `icon-button`, `unnamed-control`, `data-in-addon`,
 `reopen`, `left-behind`, `idle-cost`, `per-bar`, `small-target`, `too-tall`, `spill`, `jump`, `small-text`,
-`fixed-color`, `reload`, `keyboard`, `focus-visible`, `keyboard-open`, `skipped` and `changed`.
+`fixed-color`, `reload`, `keyboard`, `focus-visible`, `focus-hidden`, `focus-cut`, `keyboard-open`, `skipped` and `changed`.

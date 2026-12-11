@@ -157,6 +157,23 @@ KINDS: dict[str, dict[str, str]] = {
         "fix": "Show a focus ring or a highlight while the control has activeFocus, as Qt Quick's controls do.",
         "standard": "WCAG 2.2: 2.4.7 Focus Visible",
     },
+    "focus-hidden": {
+        "title": "Focus out of sight",
+        "means": "Tab moves the keyboard focus to a control that is scrolled out of view or cut off, and the popup "
+                 "doesn't scroll to it.",
+        "affects": "Keyboard users, who lose track of where they are, and type into a control they can't see.",
+        "fix": "Scroll the list to the focused control when the window's activeFocusItem changes, as a "
+               "Flickable's contentY can.",
+        "standard": "WCAG 2.2: 2.4.11 Focus Not Obscured (Minimum)",
+    },
+    "focus-cut": {
+        "title": "Focus ring cut off",
+        "means": "A control's focus ring, which Qt Quick draws just outside its edges, is cut off by a parent that "
+                 "clips, such as a list or a section that slides open.",
+        "affects": "Keyboard users, who see only part of the ring, or none of it on one side.",
+        "fix": "Leave a few pixels of room inside the clipping item, or clip only while it scrolls or slides.",
+        "standard": "WCAG 2.2: 2.4.7 Focus Visible",
+    },
     "keyboard-open": {
         "title": "No keyboard way to open the popup",
         "means": "With the widget focused, Enter and Space don't open its popup.",

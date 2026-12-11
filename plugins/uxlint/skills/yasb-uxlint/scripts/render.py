@@ -716,6 +716,21 @@ def visible_area(item: QQuickItem) -> QRectF:
     return area
 
 
+def clip_area(item: QQuickItem, window: QQuickWindow) -> QRectF:
+    """What of the window the item can show in: the window, cut to every parent of it that clips."""
+    area = QRectF(0, 0, window.width(), window.height())
+    parent = item.parentItem()
+    while parent is not None:
+        if parent.clip():
+            area = area.intersected(parent.mapRectToScene(QRectF(0, 0, parent.width(), parent.height())))
+        parent = parent.parentItem()
+    return area
+
+
+# How far Qt Quick's controls draw their focus ring outside their edges
+FOCUS_RING = 2
+
+
 def effective_opacity(item: QQuickItem) -> float:
     opacity = 1.0
     current: QQuickItem | None = item
@@ -1304,6 +1319,9 @@ def keyboard_check(window: QQuickWindow, where: str, picture: str) -> None:
     reached: list[QQuickItem] = []
     focused: list[QQuickItem] = []
     hidden: list[QQuickItem] = []
+    # Controls the focus reached while scrolled or clipped out of sight, and controls whose focus ring a clip cuts
+    unseen: list[QQuickItem] = []
+    cut_rings: list[QQuickItem] = []
     previous_image = window.grabWindow()
     previous_focus: QQuickItem | None = None
     first_focus = None
@@ -1331,6 +1349,17 @@ def keyboard_check(window: QQuickWindow, where: str, picture: str) -> None:
             if not any(owner is item for item in reached):
                 reached.append(owner)
             previous_focus = owner
+            # Where the focus landed, once the popup has had its chance to scroll to it
+            box = owner.mapRectToScene(QRectF(0, 0, owner.width(), owner.height()))
+            room = clip_area(owner, window)
+            seen = box.intersected(room)
+            if seen.width() * seen.height() < 0.5 * box.width() * box.height():
+                if not any(owner is item for item in unseen):
+                    unseen.append(owner)
+            elif owner.inherits("QQuickControl") and not room.contains(
+                    box.adjusted(-FOCUS_RING, -FOCUS_RING, FOCUS_RING, FOCUS_RING)):
+                if not any(owner is item for item in cut_rings):
+                    cut_rings.append(owner)
     for item in controls:
         if not any(holds(focus, item) for focus in focused):
             area = visible_area(item)
@@ -1340,6 +1369,18 @@ def keyboard_check(window: QQuickWindow, where: str, picture: str) -> None:
     for item in hidden[:3]:
         area = visible_area(item)
         finding("focus-visible", f"{where}: \u201c{control_label(item)}\u201d shows no sign of having the focus",
+                severity="note", picture=picture,
+                rect=[round(area.left()), round(area.top()), round(area.width()), round(area.height())],
+                text=control_label(item), window=where)
+    for item in unseen[:3]:
+        area = clip_area(item, window)
+        finding("focus-hidden", f"{where}: Tab moves the focus to \u201c{control_label(item)}\u201d, which is scrolled or "
+                "cut out of sight", picture=picture,
+                rect=[round(area.left()), round(area.top()), round(area.width()), round(area.height())],
+                text=control_label(item), window=where)
+    for item in cut_rings[:3]:
+        area = visible_area(item)
+        finding("focus-cut", f"{where}: a clip cuts off part of \u201c{control_label(item)}\u201d's focus ring",
                 severity="note", picture=picture,
                 rect=[round(area.left()), round(area.top()), round(area.width()), round(area.height())],
                 text=control_label(item), window=where)

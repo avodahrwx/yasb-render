@@ -35,6 +35,8 @@ EXPECTED = [
     "Tab never reaches \u201cMouseArea\u201d",
     "Escape doesn't close the popup",
     "Enter and Space on the focused widget don't open its popup",
+    "\u201cOut of sight\u201d, which is scrolled or cut out of sight",
+    "cuts off part of \u201cClipped\u201d's focus ring",
 ]
 NOT_EXPECTED = ["\"Readable\"", "\"Checks\""]
 
