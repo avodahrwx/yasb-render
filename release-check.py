@@ -208,7 +208,7 @@ def matrices(fixtures: Path) -> dict[str, dict]:
                              "files": {"local/YASB/data/avodahrwx.displays/aliases.json": write(
                                  fixtures, "displays-aliases.json", {"CTS0001-FAKE0001": "Desk"})},
                              "actions": [{"widget": "avodahrwx.displays",
-                                          "eval": "startRename('CTS0002-FAKE0002', false)"}],
+                                          "eval": "startRename('CTS0002-FAKE0002')"}],
                              "expect": [{"widget": "avodahrwx.displays", "equals": "Desk",
                                          "eval": "displayState.monitors[0].alias"}]},
                 "twins-reversed": {"replace": fake("avodahrwx.displays", write(
