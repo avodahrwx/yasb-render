@@ -38,7 +38,7 @@ Item {
 
     // Run while nobody looks, by each bar: --full finds both, and two bars find a copy each
     Process {
-        command: "echo yasb-render"
+        command: "echo yasb-uxlint"
         interval: 2000
     }
 

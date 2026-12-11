@@ -1,6 +1,6 @@
 ---
-name: yasb-render
-description: Renders a YASB 3 widget, theme or layout and its popup under the conditions users have, such as another theme, Windows light or dark mode, a bar on any screen edge, display scaling, missing requirements and unusual states, then checks the result and shows every picture. Use before sharing or releasing a YASB addon, after changing how one looks, or when a user reports that it looks wrong somewhere. Use it with the yasb skill, which covers writing the addon itself.
+name: yasb-uxlint
+description: A UX linter for YASB. Renders a YASB 3 widget, theme or layout and its popup under the conditions users have, such as another theme, Windows light or dark mode, a bar on any screen edge, display scaling, missing requirements and unusual states, then checks the result and shows every picture. Use before sharing or releasing a YASB addon, after changing how one looks, or when a user reports that it looks wrong somewhere. Use it with the yasb skill, which covers writing the addon itself.
 license: MIT
 compatibility: YASB 3 on Windows. Needs YASB's repository with its Python packages installed, or YASB's install folder with a Python that has PyQt6, as the yasb skill's check.py does.
 ---
@@ -175,8 +175,8 @@ update, and opens the popup: one window, no warnings, no helper running twice, a
 with `--full` before a release.
 
 When a check doesn't suit the addon, such as a mail widget that has to poll while closed to show unread mail on the
-bar, put a `yasb-render.json` beside the cases with `"quiet": ["idle-cost"]`, which reports it as a note, or
-`"skip"`, or defaults such as `"idle-budget"`. Say in it why, and tell the user. [CHECKS.md](https://github.com/avodahrwx/yasb-render/blob/main/CHECKS.md) lists every check and which ones need `--full`.
+bar, put a `uxlint.json` beside the cases with `"quiet": ["idle-cost"]`, which reports it as a note, or
+`"skip"`, or defaults such as `"idle-budget"`. Say in it why, and tell the user. [CHECKS.md](https://github.com/avodahrwx/yasb-uxlint/blob/main/CHECKS.md) lists every check and which ones need `--full`.
 
 A tooltip counts when the item or a parent has `ToolTip.text`, or a child whose type name contains "tooltip". Add the addon's own checks with `expect`: a QML expression in the
 widget's scope and the value it should have:

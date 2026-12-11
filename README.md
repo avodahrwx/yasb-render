@@ -1,10 +1,12 @@
-# yasb-render
+# yasb-uxlint
 
-Renders [YASB](https://github.com/amnweb/yasb) 3 addons under the conditions their users have, checks them, and
-shows every picture: another theme, Windows light or dark mode, a bar on any edge of the screen, display scaling,
-missing requirements, and states such as warnings and unsaved changes.
+A UX linter for [YASB](https://github.com/amnweb/yasb) 3 addons. It renders an addon under the conditions its users
+have: another theme, Windows light or dark mode, a bar on any edge of the screen, display scaling, missing
+requirements, and states such as warnings and unsaved changes. Then it checks what users run into, such as text too
+faint to read, controls the keyboard can't reach, popups that open off the screen and work done while nobody looks,
+and keeps a picture of each problem.
 
-The `yasb-render` skill is for any YASB 3 author. It teaches an AI coding agent to write cases for an addon, fake
+The `yasb-uxlint` skill is for any YASB 3 author. It teaches an AI coding agent to write cases for an addon, fake
 whatever the addon reads from or changes, render them, and look at every picture. Its scripts work without an agent
 too.
 
@@ -14,7 +16,7 @@ and [Tasks](https://github.com/avodahrwx/yasb-addons-tasks). I run it before eve
 
 [CHECKS.md](CHECKS.md) lists every check, what makes it fail, and which ones need `--full`.
 
-## The yasb-render skill
+## The yasb-uxlint skill
 
 Install it next to amnweb's [`yasb` skill](https://github.com/amnweb/yasb-skills), which covers writing the addon
 itself.
@@ -22,11 +24,11 @@ itself.
 In Claude Code:
 
 ```
-/plugin marketplace add avodahrwx/yasb-render
-/plugin install render@yasb-render
+/plugin marketplace add avodahrwx/yasb-uxlint
+/plugin install uxlint@yasb-uxlint
 ```
 
-For another agent, copy the [`plugins/render/skills/yasb-render`](plugins/render/skills/yasb-render) folder into its
+For another agent, copy the [`plugins/uxlint/skills/yasb-uxlint`](plugins/uxlint/skills/yasb-uxlint) folder into its
 skills folder, next to the `yasb` skill.
 
 Then ask, for example, "render my widget in light and dark mode, on every bar edge, with and without its service".
@@ -39,18 +41,18 @@ a Python with PyQt6, as the `yasb` skill's `check.py` does.
 Render one case:
 
 ```powershell
-python plugins/render/skills/yasb-render/scripts/render.py --yasb <YASB> --case my-case.json --out out
+python plugins/uxlint/skills/yasb-uxlint/scripts/render.py --yasb <YASB> --case my-case.json --out out
 ```
 
 Run a folder of cases and write `out/report.html`, which lists each problem once, says what it means and how to
 fix it, and shows it marked on a close-up, and `out/report.md`, the same without pictures:
 
 ```powershell
-python plugins/render/skills/yasb-render/scripts/run_cases.py --yasb <YASB> --cases cases --out out
+python plugins/uxlint/skills/yasb-uxlint/scripts/run_cases.py --yasb <YASB> --cases cases --out out
 ```
 
-The case format is described at the top of [render.py](plugins/render/skills/yasb-render/scripts/render.py), and the
-[skill](plugins/render/skills/yasb-render/SKILL.md) explains which conditions to cover and how to fake requirements.
+The case format is described at the top of [render.py](plugins/uxlint/skills/yasb-uxlint/scripts/render.py), and the
+[skill](plugins/uxlint/skills/yasb-uxlint/SKILL.md) explains which conditions to cover and how to fake requirements.
 
 `tests/self_test.py --yasb <YASB>` renders a widget built to fail each check, and fails itself when a check stops
 firing.

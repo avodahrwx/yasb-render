@@ -35,7 +35,7 @@ A case is a JSON file. Paths in it are relative to the case file. Every key but 
       "quiet": ["per-bar"]                             kinds of finding to report as notes instead of failures
     }
 
-A yasb-render.json beside the cases holds keys every case in that folder shares, "skip" and "quiet" among them:
+A uxlint.json beside the cases holds keys every case in that folder shares, "skip" and "quiet" among them:
     {"quiet": ["idle-cost"], "idle-budget": {"requests": 2}}
 
 Requests to anywhere but this PC (127.0.0.1, localhost) are turned away and fail the case, so an addon can't reach
@@ -76,9 +76,9 @@ args = parser.parse_args()
 case_file = Path(args.case).resolve()
 case = json.loads(case_file.read_text(encoding="utf-8"))
 base = case_file.parent
-# yasb-render.json beside the cases holds what every case there shares: kinds of finding to skip, kinds to report as
+# uxlint.json beside the cases holds what every case there shares: kinds of finding to skip, kinds to report as
 # notes only, and defaults for any case key, such as "idle-budget". A case's own keys win
-project_file = base / "yasb-render.json"
+project_file = base / "uxlint.json"
 project = json.loads(project_file.read_text(encoding="utf-8")) if project_file.is_file() else {}
 skipped_kinds = set(project.get("skip", [])) | set(case.get("skip", []))
 quiet_kinds = set(project.get("quiet", [])) | set(case.get("quiet", []))
@@ -87,7 +87,7 @@ out = Path(args.out).resolve()
 out.mkdir(parents=True, exist_ok=True)
 name = case["name"]
 
-root = Path(tempfile.mkdtemp(prefix="yasb-render-"))
+root = Path(tempfile.mkdtemp(prefix="yasb-uxlint-"))
 config = root / "config"
 local = root / "local"
 config.mkdir()
@@ -209,7 +209,7 @@ installed = {addon_id: snapshot(folder) for addon_id, folder in folders.items()}
 class Fake(http.server.BaseHTTPRequestHandler):
     """Answers every request on its port with the file for its path, or the server's "default" route."""
 
-    server_version = "yasb-render"
+    server_version = "yasb-uxlint"
 
     def answer(self) -> None:
         server = self.server

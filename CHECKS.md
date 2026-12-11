@@ -1,4 +1,4 @@
-# What yasb-render checks
+# What yasb-uxlint checks
 
 Each case is rendered and then checked. A failed check fails the case; a note shows in the report and fails
 nothing.
@@ -61,13 +61,13 @@ reads an addon's files; these watch what the addon does when it runs.
 ## Things only a person can check
 
 Pictures can show things no check measures: a color that's wrong for the theme, spacing that doesn't match, a
-tooltip that only repeats what the bar shows. Step 4 of the [skill](plugins/render/skills/yasb-render/SKILL.md) lists
+tooltip that only repeats what the bar shows. Step 4 of the [skill](plugins/uxlint/skills/yasb-uxlint/SKILL.md) lists
 what to look for. A passing case keeps no pictures, so run with `--keep-all` when you look.
 
 ## Quieting or skipping checks
 
 Some findings are fine for some addons. A widget that shows unread mail on the bar has to check for mail while its
-popup is closed. Put a `yasb-render.json` beside your cases to say so once for all of them:
+popup is closed. Put a `uxlint.json` beside your cases to say so once for all of them:
 
 ```json
 {

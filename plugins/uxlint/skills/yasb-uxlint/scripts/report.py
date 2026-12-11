@@ -193,7 +193,7 @@ KINDS: dict[str, dict[str, str]] = {
         "affects": "Everyone running the addon: it uses the CPU, battery and network while nobody looks at it.",
         "fix": "Bind each helper's active, and each timer's running, to the popup's visible. Where the bar itself "
                "shows live data, such as an unread count, set the test's idle-budget to what it needs, or quiet "
-               "this kind in yasb-render.json.",
+               "this kind in uxlint.json.",
     },
     "per-bar": {
         "title": "Each bar runs its own copy of a helper",

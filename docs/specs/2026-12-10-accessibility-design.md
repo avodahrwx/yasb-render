@@ -1,4 +1,4 @@
-# Spec: accessibility and language checks in yasb-render
+# Spec: accessibility and language checks in yasb-uxlint
 
 Date: 2026-12-10. Status: open questions answered 2026-12-10; ready to build once approved.
 
@@ -9,7 +9,7 @@ a state shown only in red and green, a popup that can't be used without a mouse,
 name, a label cut off in a longer language, a layout that doesn't mirror for Arabic or Hebrew.
 
 Nothing in the YASB toolchain looks at any of this today. amnweb's `yasb` skill says nothing about accessibility,
-keyboard use, contrast or translation, and YASB installs no translator, for its own windows or for addons. yasb-render already renders every
+keyboard use, contrast or translation, and YASB installs no translator, for its own windows or for addons. yasb-uxlint already renders every
 addon under the conditions its users have, so it's the place to check these too.
 
 ## Goals

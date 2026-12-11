@@ -129,7 +129,7 @@ def theme_colors(case_files: list[Path], reports: dict[str, dict], out: Path) ->
     folder_config: dict = {}
     groups: dict[str, dict[str, dict]] = {}
     for path in case_files:
-        config_file = path.parent / "yasb-render.json"
+        config_file = path.parent / "uxlint.json"
         if config_file.is_file() and not folder_config:
             folder_config = json.loads(config_file.read_text(encoding="utf-8"))
         case = json.loads(path.read_text(encoding="utf-8"))

@@ -39,7 +39,7 @@ EDGES = ["top", "bottom", "left", "right"]
 SCALES = [1.0, 1.5, 2.0]
 LHM_PORT = 18085
 TASKS_PORT = 18090
-SKILL = HERE / "plugins" / "render" / "skills" / "yasb-render"
+SKILL = HERE / "plugins" / "uxlint" / "skills" / "yasb-uxlint"
 FAKE_SCRIPT = SKILL / "assets" / "print-json.ps1"
 sys.path.insert(0, str(SKILL / "scripts"))
 from run_cases import run_all  # noqa: E402

@@ -13,7 +13,7 @@ import tempfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-RENDER = HERE.parent / "plugins" / "render" / "skills" / "yasb-render" / "scripts" / "render.py"
+RENDER = HERE.parent / "plugins" / "uxlint" / "skills" / "yasb-uxlint" / "scripts" / "render.py"
 EXPECTED = [
     "\"Faint text\"",
     "cuts off \"A name far too long for its space\"",
@@ -25,7 +25,7 @@ EXPECTED = [
     "removing the widget left 1 window",
     "a timer repeats every 200 ms while the popup is closed",
     "a helper runs every 2000 ms while the popup is closed",
-    "each bar runs its own copy of a helper: echo yasb-render",
+    "each bar runs its own copy of a helper: echo yasb-uxlint",
     "has a click target",
     "\"Spills over its neighbour\" runs over",
     "and nothing in it scrolls",

@@ -1,4 +1,4 @@
-# Spec: yasb-render, rendering YASB 3 addons under every condition
+# Spec: yasb-uxlint, rendering YASB 3 addons under every condition
 
 Date: 2026-12-10. Status: approved 2026-12-10, built.
 
@@ -105,7 +105,7 @@ wrong. The report puts each addon's pictures on a sheet, labelled, with failures
 
 ## The skill
 
-`yasb-render`, in this repository's `.plugins` folder like the Prefs skill. It teaches an agent to:
+`yasb-uxlint`, in this repository's `.plugins` folder like the Prefs skill. It teaches an agent to:
 
 1. write cases for an addon's own requirements and states, with fakes for anything that touches the system;
 2. run them, read the report, and look at every picture;
@@ -116,7 +116,7 @@ It defers to amnweb's `yasb` skill for writing addons, and its `render.py` takes
 ## Files
 
 ```
-plugins/render/skills/yasb-render/   the skill, which other authors install
+plugins/uxlint/skills/yasb-uxlint/   the skill, which other authors install
   SKILL.md
   scripts/render.py                  the generic renderer: one case
   scripts/run_cases.py               runs a folder of cases and writes report.html
@@ -139,9 +139,9 @@ The renderer lives in the skill, so the skill carries everything it needs; the r
 1. The repository is public, so the skill and its scripts help other authors.
 2. Tasks gets a `serviceAddress` setting, kept out of Prefs so a hand-edited settings file can't send the token
    elsewhere. The release check fakes a working service with it.
-3. Once the renderer has proven itself here, offer it to amnweb for his `yasb` skill, along with the `yasb-render`
+3. Once the renderer has proven itself here, offer it to amnweb for his `yasb` skill, along with the `yasb-uxlint`
    skill.
-4. The repository is named yasb-render, after the skill: "yasb-addons-battery" read as a battery widget. Our own
+4. The repository is named yasb-uxlint, after the skill: "yasb-addons-battery" read as a battery widget. Our own
    cases run from release-check.py.
 5. The renderer checks what it can of good design: cut-off text needs a tooltip, an icon-only button needs a
    tooltip, and a check box or switch without text needs an accessible name. The rest, such as whether a tooltip

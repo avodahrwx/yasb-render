@@ -1,10 +1,10 @@
-# Spec: usability and YASB usage checks in yasb-render
+# Spec: usability and YASB usage checks in yasb-uxlint
 
-Written 2026-12-10. Status: agreed 2026-12-10. Built: all twelve checks, `--full` and `yasb-render.json` (2026-12-10). The decisions are at the end.
+Written 2026-12-10. Status: agreed 2026-12-10. Built: all twelve checks, `--full` and `uxlint.json` (2026-12-10). The decisions are at the end.
 
 ## Why
 
-yasb-render checks contrast, cut-off text, icon buttons without a tooltip, unnamed controls, placement and warnings.
+yasb-uxlint checks contrast, cut-off text, icon buttons without a tooltip, unnamed controls, placement and warnings.
 Two kinds of problem still need someone looking at pictures, or don't show in pictures at all:
 
 - **Usability** that can be measured: targets too small to click, a popup taller than a laptop's screen, text spilling
@@ -186,7 +186,7 @@ Agreed 2026-12-10:
 4. Check 6 exempts Windows' accent and its shades. A third render with another accent is added only if that proves
    unreliable.
 
-## Added while building: yasb-render.json
+## Added while building: uxlint.json
 
 A file beside the cases, holding defaults for every case there: `skip` (kinds left out), `quiet` (kinds reported as
 notes instead of failures) and any case key, such as `idle-budget`. A case's own keys win; its own `skip` and `quiet`

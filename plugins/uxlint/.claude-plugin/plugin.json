@@ -1,0 +1,13 @@
+{
+  "name": "uxlint",
+  "version": "1.1.0",
+  "description": "A UX linter for YASB 3 addons: renders them under every theme, mode, bar edge, scale and state, and checks contrast, keyboard, layout, cost and YASB's rules",
+  "author": {
+    "name": "avodahrwx",
+    "url": "https://github.com/avodahrwx"
+  },
+  "homepage": "https://github.com/avodahrwx/yasb-uxlint",
+  "repository": "https://github.com/avodahrwx/yasb-uxlint",
+  "license": "MIT",
+  "keywords": ["yasb", "qml", "linter", "ux", "accessibility", "testing", "screenshots", "windows", "status-bar"]
+}

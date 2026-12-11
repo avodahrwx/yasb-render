@@ -1,15 +1,15 @@
 {
-  "name": "yasb-render",
-  "description": "An Agent Skill that renders YASB 3 addons under every condition their users have, and checks them",
+  "name": "yasb-uxlint",
+  "description": "A UX linter for YASB: an Agent Skill that renders YASB 3 addons under every condition their users have and checks what they run into",
   "owner": {
     "name": "avodahrwx",
     "url": "https://github.com/avodahrwx"
   },
   "plugins": [
     {
-      "name": "render",
-      "source": "./plugins/render",
-      "description": "Render YASB 3 widgets, themes and layouts under every theme, mode, bar edge, scale and state"
+      "name": "uxlint",
+      "source": "./plugins/uxlint",
+      "description": "A UX linter for YASB 3 addons: renders them under every theme, mode, bar edge, scale and state, and checks contrast, keyboard, layout, cost and YASB's rules"
     }
   ]
 }
