@@ -1,10 +1,11 @@
 # yasb-uxlint
 
-A UX linter for [YASB](https://github.com/amnweb/yasb) 3 addons. It renders an addon under the conditions its users
-have: another theme, Windows light or dark mode, a bar on any edge of the screen, display scaling, missing
-requirements, and states such as warnings and unsaved changes. Then it checks what users run into, such as text too
-faint to read, controls the keyboard can't reach, popups that open off the screen and work done while nobody looks,
-and keeps a picture of each problem.
+yasb-uxlint is a UX linter for [YASB](https://github.com/amnweb/yasb) 3 addons. It shows your addon the way its users
+will see it, and flags what gets in their way, with a picture of each problem.
+
+It renders the addon in another theme, in Windows light and dark mode, on any edge of the screen, at other display
+scales, without its requirements, and in states such as warnings and unsaved changes. Then it checks for text too faint
+to read, controls the keyboard can't reach, popups that open off the screen, work done while nobody looks, and more.
 
 The `yasb-uxlint` skill is for any YASB 3 author. It teaches an AI coding agent to write cases for an addon, fake
 whatever the addon reads from or changes, render them, and look at every picture. Its scripts work without an agent
@@ -84,3 +85,21 @@ The design is in [docs/specs](docs/specs).
 ## License
 
 [MIT](LICENSE)
+
+## More for YASB
+
+- [YASB](https://github.com/amnweb/yasb): the status bar for Windows that these addons run on.
+- [yasb-addons](https://github.com/amnweb/yasb-addons): the official collection of YASB addons.
+
+### My other YASB projects
+
+- [Catelier](https://github.com/avodahrwx/catelier): a Catppuccin bar for YASB 3, with its Purrlescence theme, Taboret
+  layout and widgets for komorebi and GlazeWM. It comes with Prefs, Displays, Drives and Tasks.
+- [Prefs](https://github.com/avodahrwx/yasb-addons-prefs): one settings panel for your theme, layout and widgets, kept
+  in a file that updates never touch.
+- [Displays](https://github.com/avodahrwx/yasb-addons-displays): switch between Extended, Mirrored and one monitor
+  alone, and set each monitor's brightness and contrast.
+- [Drives](https://github.com/avodahrwx/yasb-addons-drives): how full your drives are and how healthy each disk is.
+- [Tasks](https://github.com/avodahrwx/yasb-addons-tasks): your TickTick or Todoist tasks on the bar.
+
+My other projects are on [my GitHub profile](https://github.com/avodahrwx).
