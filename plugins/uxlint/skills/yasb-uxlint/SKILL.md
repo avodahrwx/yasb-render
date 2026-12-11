@@ -22,16 +22,17 @@ that only show when the addon runs.
 python scripts/render.py --yasb <YASB repository or install folder> --case <case.json> --out <folder>
 ```
 
-It lays out a temporary config folder and `%LOCALAPPDATA%`, installs the addons there, starts Qt as YASB does, puts
-a stand-in bar at the chosen screen edge, loads the widgets and opens the popup. It saves `<name>-bar.png` and
-`<name>-popup.png`, and writes `<name>.json` with any failures. Nothing of the user's is read or written.
+It lays out a temporary config folder, `%LOCALAPPDATA%`, `%APPDATA%` and home folder, installs the addons there, starts
+Qt as YASB does, puts a stand-in bar at the chosen screen edge, loads the widgets and opens the popup. It saves
+`<name>-bar.png` and `<name>-popup.png`, and writes `<name>.json` with any failures. Nothing of the user's is read or
+written.
 
-[scripts/run_cases.py](scripts/run_cases.py) runs every case in a folder and writes `report.html` and `report.md`.
-The report opens with a verdict and what was tested: each addon's situations, the themes, modes, edges and scales
-they ran under, and the checks. Then comes a table by addon, then it lists each problem once under its kind, such as text too
-faint to read, with what it means, who it affects, how to fix it and the WCAG rule where there is one, the
-conditions it shows up under, and a close-up with the spot marked. `report.md` has the same without pictures, for an
-issue or a message. [scripts/report.py](scripts/report.py) writes them again from a folder of case reports:
+[scripts/run_cases.py](scripts/run_cases.py) runs every case in a folder and writes `report.html` and `report.md`. The
+report opens with a verdict and what was tested: each addon's situations, the themes, modes, edges and scales they ran
+under, and the checks. Then comes a table by addon, then it lists each problem once under its kind, such as text too
+faint to read, with what it means, who it affects, how to fix it and the WCAG rule where there is one, the conditions it
+shows up under, and a close-up with the spot marked. `report.md` has the same without pictures, for an issue or a
+message. [scripts/report.py](scripts/report.py) writes them again from a folder of case reports:
 
 ```
 python scripts/run_cases.py --yasb <YASB repository or install folder> --cases <folder> --out <folder> --yes
@@ -64,6 +65,11 @@ pressed or a click made meanwhile can land in them and spoil a picture. Before e
 `--offscreen` renders in memory, so nothing shows and no OK is needed, but only the light cases: Qt's offscreen
 platform has no dark mode, so it leaves dark cases out, and it has no see-through check. Use it for a quick look while
 the user works, never as the check before a release.
+
+Before the run on the screen, render one light case of each situation with `--offscreen` and look at its popup
+picture. A fake that didn't take, such as a server the addon never reached, often shows as an error state ("couldn't
+be read", "N/A", "Can't reach…") in a case that still passes. Fix the case until each picture shows the situation it
+names, then ask for the run on the screen.
 
 ## 1. Write the cases
 
@@ -104,9 +110,20 @@ Cover each of these, and every combination that could interact:
 
 Name each case after its conditions, so the report reads at a glance.
 
+That comes to 20 to 40 cases for a widget: each situation under two themes and both modes, then the first situation
+on the other edges, at 150% and 200%, on a fresh start, on a small screen and on two bars. A few cases in dark and
+light on one theme are not a check of the addon; don't cut the list down to save time without saying so. A widget
+with no popup leaves out `open`, and its cases show the bar alone. A theme from yasb-addons whose manifest has no
+`type` is installed as a theme when its id is the case's `theme`.
+
 ## 2. Fake everything that touches the system
 
-A case must never change the user's PC or reach a real service.
+A case must never change the user's PC or reach a real service. Read the addon first, every QML and script file,
+and list what it touches: each `Process` command, `XMLHttpRequest` address, `FileStore` and `DataFolder` path,
+`Environment.value`, file path in its settings, and anything its scripts read, such as a program's sign-in under the
+home folder. Each is a requirement to fake, and its answers are states to cover. `render.py` gives the case its own
+home, `%APPDATA%` and `%LOCALAPPDATA%`, so a path under them finds the case's files, never the user's; anything else,
+such as `C:\ProgramData` or the registry, needs a fake.
 
 - **A script the addon runs,** such as a PowerShell file: swap it for
   [assets/print-json.ps1](assets/print-json.ps1) with `replace`, and put the output it should print next to it as
@@ -121,12 +138,18 @@ A case must never change the user's PC or reach a real service.
 
 - **A web service or a local server:** run a fake one with `serve`, and point the addon at it through one of its
   settings. Make sure the address reaches the addon before its first request: a request that goes out before then
-  is turned away and fails the case. Each route answers with a file; `"default"` answers anything else, and `status` sets the HTTP status, such
-  as 401 for a rejected token. If the address isn't a setting yet, add one to the addon, documented as being for
-  tests.
+  is turned away and fails the case. Each route is a path without its query and answers with a file, to GET and
+  POST alike; `"default"` answers anything else, and `status` sets the HTTP status of every route, such as 401 for a
+  rejected token or 429 for too many requests. Each run moves the server to a free port, and `127.0.0.1:<port>` and
+  `localhost:<port>` change to match in the case, in the text files `files` and `replace` copy, and in a setting
+  that is the port number alone. If the address isn't a setting yet, add one to the addon, documented as being for
+  tests. In someone else's addon, which you can't change, copy the file that holds the address, change only the
+  address, and swap the copy in with `replace`.
 - **A token or other environment variable:** set it in `env`, with a fake value.
 - **Data the addon keeps:** write it under the temporary root with `files`, such as
-  `"local/YASB/data/john.weather/cache.json"`.
+  `"local/YASB/data/john.weather/cache.json"`, where a `DataFolder` finds it. `local/` is `%LOCALAPPDATA%` and
+  `home/` the home folder, so a file the addon reads from a setting, such as `%LOCALAPPDATA%/john/config.txt`, goes
+  at `local/john/config.txt`.
 - **A state reached by using the popup:** run QML with `actions` after it opens, in the widget's own scope, such as
   `"showDay(1)"`.
 
@@ -139,11 +162,11 @@ nothing, it leaves the screen, it covers the bar, or the addon asks for anything
 turned away, so a missed fake shows up as a failure instead of reaching a real service. When a case expects a
 warning, such as one about a broken file, list it in `allow` as a regular expression.
 
-It measures the contrast of every visible text and icon-font glyph on the bar and in the popup against the color
-most of its background has, and fails below WCAG's 4.5:1 for text, or 3:1 for large text (24 px, or 18.66 px and
-bold) and for icons, which WCAG counts as graphics. Disabled controls and placeholders are exempt, as in WCAG. The usual fix is the theme's stronger text color,
-or a darker shade of an accent or state color for text in light mode: a state color that works as a fill is often
-too light as text.
+It measures the contrast of every visible text and icon-font glyph on the bar and in the popup against the color most of
+its background has, and fails below WCAG's 4.5:1 for text, or 3:1 for large text (24 px, or 18.66 px and bold) and for
+icons, which WCAG counts as graphics. Disabled controls and placeholders are exempt, as in WCAG. The usual fix is the
+theme's stronger text color, or a darker shade of an accent or state color for text in light mode: a state color that
+works as a fill is often too light as text.
 
 A theme's background can be see-through, so the desktop shows behind the bar and popups. The addon's contrast is
 measured as if that background were opaque, since the theme isn't the addon's to change. What a see-through theme
@@ -178,20 +201,21 @@ It fails when the addon creates or changes a file in its own folder, which an up
 FileStore in `%LOCALAPPDATA%\YASB` or the config folder. With `"bars": 2` it adds a second bar with the same widgets,
 and fails when each bar's copy of the widget runs the same helper: run it once, in a `pragma Singleton`.
 
-With `--full`, which takes two to three times as long, it also clicks the widget with its popup open, which must close the
-popup (set the popup's `anchor` to the widget), and measures 10 seconds with the popup closed: helpers that run or
-repeat, requests and fast timers over the case's `idle-budget` fail (bind them to the popup's `visible`). Then it
-clicks again, which must open exactly one popup, and removes the widget, as YASB does on a reload, which must leave
-no window on the screen and log no warning. Last it loads the widgets again under the next revision, as after an
-update, and opens the popup: one window, no warnings, no helper running twice, and every `expect` still true. Run
-with `--full` before a release.
+With `--full`, which takes two to three times as long, it also clicks the widget with its popup open, which must close
+the popup (set the popup's `anchor` to the widget), and measures 10 seconds with the popup closed: helpers that run or
+repeat, requests and fast timers over the case's `idle-budget` fail (bind them to the popup's `visible`). Then it clicks
+again, which must open exactly one popup, and removes the widget, as YASB does on a reload, which must leave no window
+on the screen and log no warning. Last it loads the widgets again under the next revision, as after an update, and opens
+the popup: one window, no warnings, no helper running twice, and every `expect` still true. Run with `--full` before a
+release.
 
-When a check doesn't suit the addon, such as a mail widget that has to poll while closed to show unread mail on the
-bar, put a `uxlint.json` beside the cases with `"quiet": ["idle-cost"]`, which reports it as a note, or
-`"skip"`, or defaults such as `"idle-budget"`. Say in it why, and tell the user. [references/checks.md](references/checks.md) lists every check, what makes it fail and which ones need `--full`.
+When a check doesn't suit the addon, such as a mail widget that has to poll while closed to show unread mail on the bar,
+put a `uxlint.json` beside the cases with `"quiet": ["idle-cost"]`, which reports it as a note, or `"skip"`, or defaults
+such as `"idle-budget"`. Say in it why, and tell the user. [references/checks.md](references/checks.md) lists every
+check, what makes it fail and which ones need `--full`.
 
-A tooltip counts when the item or a parent has `ToolTip.text`, or a child whose type name contains "tooltip". Add the addon's own checks with `expect`: a QML expression in the
-widget's scope and the value it should have:
+A tooltip counts when the item or a parent has `ToolTip.text`, or a child whose type name contains "tooltip". Add the
+addon's own checks with `expect`: a QML expression in the widget's scope and the value it should have:
 
 ```json
 "expect": [{ "widget": "john.weather", "eval": "days.count > 0", "equals": true }]
@@ -211,6 +235,16 @@ pictures, so run with `--keep-all` when you review them. Open each picture, and 
 - Does every control that shows only an icon say what it does on hover?
 - Does the bar button's tooltip tell the user something they can't see on the bar, such as what's next or what's
   wrong, rather than repeat the widget's name?
+
+Before you report a finding, make sure it's the addon's:
+
+- Render a failing case again on its own. A picture taken while the popup was still fading in can fail contrast or
+  cut-off text once and pass the next time.
+- Find where the color comes from. A finding in every widget at the same ratio, such as text at 3.27:1 in light mode
+  on YASB's default theme, is the theme's, and white on the accent color at 4.48:1 is the FluentWinUI3 style's
+  checked and highlighted buttons. Report those once, as the theme's or the style's, not against each addon.
+- A failing `expect` can mean the case is out of date, such as one that expects no settings after another addon
+  started offering them. Check the case against what the addon does now before calling it a bug.
 
 Report what you find with the case names, fix the addon, and run the cases again until they pass and look right.
 

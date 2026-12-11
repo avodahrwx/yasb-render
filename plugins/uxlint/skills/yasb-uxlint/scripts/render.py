@@ -46,7 +46,8 @@ A uxlint.json beside the cases holds keys every case in that folder shares, "ski
 Requests to anywhere but this PC (127.0.0.1, localhost) are turned away and fail the case, so an addon can't reach
 a real service with a fake token.
 
-It lays out a temporary config folder and %LOCALAPPDATA%, so nothing of the user's is read or written. It starts Qt as
+It lays out a temporary config folder, %LOCALAPPDATA%, %APPDATA% and home folder, so nothing of the user's is read
+or written, by the addon or by a script it runs. It starts Qt as
 YASB does, with the FluentWinUI3 style, puts a stand-in bar at the screen edge and opens the popup.
 
 It renders on the screen: the bar and the popup are real windows that show for a moment, at the case's scale whatever
@@ -183,6 +184,12 @@ def screen_pixels() -> tuple[int, int]:
 # Fonts installed for this user only, which the offscreen platform loads by hand
 user_fonts = Path(os.environ.get("LOCALAPPDATA", "")) / "Microsoft" / "Windows" / "Fonts"
 os.environ["YASB_CONFIG_HOME"] = str(config)
+# The user's home and roaming folders too, so an addon, or a script it runs, that reads ~ or %APPDATA%, such as
+# ~/.config or a program's sign-in, finds an empty folder of the case's own instead of the user's files
+home = root / "home"
+(home / "AppData" / "Roaming").mkdir(parents=True)
+os.environ.update({"USERPROFILE": str(home), "HOME": str(home), "APPDATA": str(home / "AppData" / "Roaming"),
+                   "HOMEDRIVE": home.drive, "HOMEPATH": str(home)[len(home.drive):]})
 os.environ["LOCALAPPDATA"] = str(local)
 if args.on_screen:
     # The case's scale, not the screen's: Qt multiplies Windows' display scaling for the main monitor by its scale
@@ -284,7 +291,9 @@ def finding(kind: str, message: str, severity: str = "failure", picture: str = "
 def install(addon_id: str, source: Path) -> Path:
     """Copies an addon as yasbc would: without files and folders whose names start with a dot."""
     manifest = json.loads((source / "manifest.json").read_text(encoding="utf-8-sig"))
-    target = config / KIND_FOLDERS[manifest.get("type", "widget")] / addon_id
+    # yasb-addons leaves "type" out of a theme's manifest, as its folder says it: the case's theme is one
+    kind = manifest.get("type") or ("theme" if addon_id == case.get("theme") else "widget")
+    target = config / KIND_FOLDERS[kind] / addon_id
     shutil.copytree(source, target, ignore=shutil.ignore_patterns(".*"))
     for qml in target.rglob("*.qml"):
         text = qml.read_text(encoding="utf-8")
