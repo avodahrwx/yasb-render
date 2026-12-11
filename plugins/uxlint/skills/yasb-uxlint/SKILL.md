@@ -28,11 +28,12 @@ Qt as YASB does, puts a stand-in bar at the chosen screen edge, loads the widget
 written.
 
 [scripts/run_cases.py](scripts/run_cases.py) runs every case in a folder and writes `report.html` and `report.md`. The
-report opens with a verdict and what was tested: each addon's situations, the themes, modes, edges and scales they ran
-under, and the checks. Then comes a table by addon, then it lists each problem once under its kind, such as text too
-faint to read, with what it means, who it affects, how to fix it and the WCAG rule where there is one, the conditions it
-shows up under, and a close-up with the spot marked. `report.md` has the same without pictures, for an issue or a
-message. [scripts/report.py](scripts/report.py) writes them again from a folder of case reports:
+report opens with how many tests ran and failed, and how many checks ran across them and failed, then a verdict and what
+was tested: each addon's situations, the themes, modes, edges and scales they ran under, and each check with how many
+tests it ran in, passed and failed. Then comes a table by addon, then it lists each problem once under its kind, such as
+text too faint to read, with what it means, who it affects, how to fix it and the WCAG rule where there is one, the
+conditions it shows up under, and a close-up with the spot marked. `report.md` has the same without pictures, for an
+issue or a message. [scripts/report.py](scripts/report.py) writes them again from a folder of case reports:
 
 ```
 python scripts/run_cases.py --yasb <YASB repository or install folder> --cases <folder> --out <folder> --yes
