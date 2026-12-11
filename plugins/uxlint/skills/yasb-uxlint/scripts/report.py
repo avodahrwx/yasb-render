@@ -341,6 +341,104 @@ def conditions_words(cases: list[dict]) -> str:
     return ", ".join(parts)
 
 
+CHECKS_URL = "https://github.com/avodahrwx/yasb-uxlint/blob/main/CHECKS.md"
+# What each test is checked for, in the words of a check rather than of a problem
+EVERY_TEST = [
+    ("The popup opens, in the right place", ["popup", "placement"]),
+    ("Contrast of text and icons", ["contrast"]),
+    ("Text cut off with no way to read the rest", ["cut-off"]),
+    ("Text running over other things", ["spill"]),
+    ("Very small text", ["small-text"]),
+    ("Icon buttons say what they do", ["icon-button"]),
+    ("Controls a screen reader can name", ["unnamed-control"]),
+    ("Click targets big enough to hit", ["small-target"]),
+    ("The popup holds still after it opens", ["jump"]),
+    ("The keyboard reaches every control, and Escape closes the popup", ["keyboard"]),
+    ("Focus can be seen, stays in sight, and its ring isn't cut off", ["focus-visible", "focus-hidden", "focus-cut"]),
+    ("A keyboard way to open the popup", ["keyboard-open"]),
+    ("No requests out to the internet", ["network"]),
+    ("No warnings in YASB's log", ["qml-warning"]),
+    ("No files written into the addon's own folder", ["data-in-addon"]),
+]
+WITH_FULL = [
+    ("Clicking the widget again closes its popup", ["reopen"]),
+    ("Removing the widget leaves nothing behind", ["left-behind"]),
+    ("No work while the popup is closed", ["idle-cost"]),
+    ("Loading it again, as after an update, works cleanly", ["reload"]),
+]
+SUFFIXES = (", on a 1366 x 768 screen", ", on two bars")
+
+
+def plain_situation(case: dict) -> str:
+    """The situation alone, without the conditions some cases add to its words."""
+    words = case.get("situation") or situation_of(case)
+    for suffix in SUFFIXES:
+        words = words.removesuffix(suffix)
+    return words.removesuffix(", fresh start")
+
+
+def coverage(cases: list[dict]) -> list[dict]:
+    """For each addon, the situations it was tested in and the conditions it ran under."""
+    rows = []
+    for group in sorted({group_of(case) for case in cases}):
+        mine = [case for case in cases if group_of(case) == group]
+        situations = list(dict.fromkeys(plain_situation(case) for case in mine))
+        conditions = [case.get("conditions", {}) for case in mine]
+        values = {key: list(dict.fromkeys(str(c[key]) for c in conditions if c.get(key) is not None))
+                  for key in ("theme", "scheme", "edge", "scale")}
+        also = []
+        screens = list(dict.fromkeys(f"{c['screen']['width']} × {c['screen']['height']}"
+                                     for c in conditions if c.get("screen")))
+        if screens:
+            also.append("a small screen (" + ", ".join(screens) + ")")
+        if any(c.get("bars", 1) > 1 for c in conditions):
+            also.append("two bars")
+        if any(c.get("revision") == 0 for c in conditions):
+            also.append("a fresh start")
+        rows.append({"addon": group, "tests": len(mine), "situations": situations,
+                     "themes": [theme_name(v) for v in values["theme"]], "modes": values["scheme"],
+                     "edges": [v for v in ("top", "bottom", "left", "right") if v in values["edge"]],
+                     "scales": [f"{round(float(v) * 100)}%" for v in sorted(values["scale"], key=float)],
+                     "also": also})
+    return rows
+
+
+def checks_run(cases: list[dict]) -> dict[str, list[str]]:
+    """Which checks ran: in every test, in every test with --full, and in the tests that call for them."""
+    conditions = [case.get("conditions", {}) for case in cases]
+    full = sum(1 for c in conditions if c.get("full"))
+    some = []
+
+    def count(n: int) -> str:
+        return f"{n} test{'s' if n != 1 else ''}"
+
+    small = sum(1 for c in conditions if c.get("screen"))
+    if small:
+        some.append(f"The popup fits a small screen: {count(small)}")
+    bars = sum(1 for c in conditions if c.get("bars", 1) > 1)
+    if bars:
+        some.append(f"Two bars share one copy of a helper: {count(bars)}")
+    themes = {}
+    for case in cases:
+        c = case.get("conditions", {})
+        key = (case["name"].split("-", 1)[0], plain_situation(case), c.get("scheme"), c.get("edge"), c.get("scale"),
+               c.get("revision"))
+        themes.setdefault(key, set()).add(c.get("theme"))
+    pairs = sum(len(found) for found in themes.values() if len(found) > 1)
+    if pairs:
+        some.append(f"Colors follow the theme, comparing tests that differ only in theme: {count(pairs)}")
+    seen = sum(1 for c in conditions if c.get("on_screen"))
+    if seen:
+        some.append(f"See-through themes over light and dark wallpapers, on the screen: {count(seen)}")
+    compared = sum(1 for c in conditions if c.get("baseline"))
+    if compared:
+        some.append(f"Pictures compared with the last release: {count(compared)}")
+    return {"every": [name for name, _ in EVERY_TEST],
+            "full": [name for name, _ in WITH_FULL] if full == len(cases) and cases else [],
+            "full_some": [name for name, _ in WITH_FULL] if 0 < full < len(cases) else [],
+            "full_count": [count(full)], "some": some}
+
+
 def issues(cases: list[dict]) -> dict[str, list[dict]]:
     """For each kind, its distinct problems, most widespread first."""
     grouped: dict[str, dict[tuple, dict]] = defaultdict(dict)
@@ -397,6 +495,11 @@ td{border-bottom:1px solid var(--line);padding:10px;vertical-align:top}
 .issue .pic img{display:block;max-width:300px;max-height:110px;border:1px solid var(--line);border-radius:6px}
 .mark{display:inline-block;background:#c8103e;color:#fff;font-weight:700;font-size:12px;border-radius:3px;
 padding:0 5px;margin-right:4px}
+.coverage td{font-size:14px}.coverage ul{margin:0;padding-left:18px}.coverage th:nth-child(3){width:34%}
+h3{margin:22px 0 8px}h4{font-size:15px;margin:0 0 6px}
+.checks{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}
+.checks>div{background:var(--panel);border-radius:10px;padding:12px 16px}
+.checks ul{margin:0;padding-left:18px;font-size:14px}
 details summary{cursor:pointer;color:var(--link);font-size:14px}
 .shots{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px}
 .shots figure{margin:0}.shots img{display:block;max-height:180px;max-width:360px;border:1px solid var(--line);
@@ -467,6 +570,32 @@ def write_html(out: Path, cases: list[dict], title: str, baseline: Path | None) 
                  f"<div class='total'><b>{must}</b><span>problems to fix</span></div>"
                  f"<div class='total'><b>{notes}</b><span>worth a look</span></div>"
                  f"<div class='total'><b>{changed}</b><span>changed pictures</span></div></div>")
+    # What was tested
+    parts.append("<h2>What was tested</h2><p>Each test put the addon on a bar, opened its popup, took pictures and "
+                 "ran the checks below. Requirements such as scripts, web services and saved data were faked, so "
+                 "nothing on the PC changed and no real service was reached.</p><table class='coverage'><tr>"
+                 "<th>Addon</th><th>Tests</th><th>Situations</th><th>Themes</th><th>Modes</th><th>Bar edges</th>"
+                 "<th>Scales</th><th>Also</th></tr>")
+    for row in coverage(cases):
+        parts.append(f"<tr><td><b>{e(row['addon'].capitalize())}</b></td><td>{row['tests']}</td><td><ul>"
+                     + "".join(f"<li>{e(words)}</li>" for words in row["situations"])
+                     + f"</ul></td><td>{e(', '.join(row['themes']))}</td><td>{e(', '.join(row['modes']))}</td>"
+                     f"<td>{e(', '.join(row['edges']))}</td><td>{e(', '.join(row['scales']))}</td>"
+                     f"<td>{e(', '.join(row['also']))}</td></tr>")
+    parts.append("</table>")
+    ran = checks_run(cases)
+    parts.append("<h3>Checks</h3><div class='checks'><div><h4>In every test</h4><ul>"
+                 + "".join(f"<li>{e(name)}</li>" for name in ran["every"] + ran["full"]) + "</ul></div>")
+    if ran["full_some"]:
+        parts.append(f"<div><h4>With --full, in {e(ran['full_count'][0])}</h4><ul>"
+                     + "".join(f"<li>{e(name)}</li>" for name in ran["full_some"]) + "</ul></div>")
+    if ran["some"]:
+        parts.append("<div><h4>Where a test calls for it</h4><ul>"
+                     + "".join(f"<li>{e(name)}</li>" for name in ran["some"]) + "</ul></div>")
+    parts.append(f"</div><p class='small'>What each check looks for, and the standard behind it, is in "
+                 f"<a href='{CHECKS_URL}'>CHECKS.md</a>."
+                 + ("" if ran["full"] or ran["full_some"] else " The slower checks, such as removing and reloading "
+                    "the widget, run with --full, which this run left out.") + "</p>")
     # By addon
     parts.append("<h2>By addon</h2><table><tr><th>Addon</th><th>Tests</th><th>Passed</th><th>Problems to fix</th>"
                  "<th>Worth a look</th></tr>")
@@ -554,7 +683,19 @@ def write_markdown(out: Path, cases: list[dict], title: str) -> Path:
     failed = [case for case in cases if case["failures"]]
     lines = [f"# {title}", "",
              (f"**Not ready:** {len(failed)} of {len(cases)} tests found problems." if failed
-              else f"**Ready:** all {len(cases)} tests passed."), ""]
+              else f"**Ready:** all {len(cases)} tests passed."), "", "## What was tested", ""]
+    for row in coverage(cases):
+        lines.append(f"- **{row['addon'].capitalize()}**, {row['tests']} tests: " + "; ".join(row["situations"])
+                     + f". Under {', '.join(row['themes'])}; {' and '.join(row['modes'])} mode; "
+                     f"{', '.join(row['edges'])} edge{'s' if len(row['edges']) != 1 else ''}; "
+                     f"{', '.join(row['scales'])}" + (f"; also {', '.join(row['also'])}" if row["also"] else "") + ".")
+    ran = checks_run(cases)
+    lines += ["", "Checks in every test: " + "; ".join(ran["every"] + ran["full"]) + "."]
+    if ran["full_some"]:
+        lines.append(f"With --full, in {ran['full_count'][0]}: " + "; ".join(ran["full_some"]) + ".")
+    if ran["some"]:
+        lines.append("Where a test calls for it: " + "; ".join(ran["some"]) + ".")
+    lines += [f"See [CHECKS.md]({CHECKS_URL}) for what each looks for.", ""]
     for kind in [kind for kind in KINDS if found.get(kind)]:
         info = KINDS[kind]
         label = LEVELS[found[kind][0]["severity"]][0]

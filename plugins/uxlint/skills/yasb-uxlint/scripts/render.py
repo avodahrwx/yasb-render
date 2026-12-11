@@ -25,8 +25,10 @@ A case is a JSON file. Paths in it are relative to the case file. Every key but 
       "env": {"TOKEN": "fake"},                        environment variables, as YASB's .env would set them
       "serve": [{"port": 18085, "status": 200, "routes": {"/data.json": "fixtures/lhm.json"}}],
                                                        a fake server; each run gets a free port in its place, and
-                                                       127.0.0.1:18085 and localhost:18085 in the case's text change
-                                                       to match, so cases can run side by side
+                                                       127.0.0.1:18085 and localhost:18085 change to match, in the
+                                                       case's text and in the text files that files and replace copy,
+                                                       as does a setting that is the number 18085 alone, so cases can
+                                                       run side by side
       "wait": 4000,                                    milliseconds to wait after opening the popup
       "actions": [{"widget": "john.prefs", "eval": "setValue(entries[0], true)"}],  run after opening, before pictures
       "expect": [{"widget": "john.drives", "eval": "cards.children.length > 0", "equals": true}],
@@ -119,9 +121,34 @@ def with_ports(value, ports: dict[int, int]):
     return value
 
 
+def with_port_numbers(value, ports: dict[int, int]):
+    """Settings with a served port given as a number on its own, such as a serverPort beside a serverHost."""
+    if isinstance(value, dict):
+        return {key: with_port_numbers(item, ports) for key, item in value.items()}
+    if isinstance(value, list):
+        return [with_port_numbers(item, ports) for item in value]
+    if isinstance(value, int) and not isinstance(value, bool):
+        return ports.get(value, value)
+    return value
+
+
+def copy_with_ports(source: Path, target: Path) -> None:
+    """Copies a fixture, moving fake servers' addresses in a text file as in the case, such as a calendar's link in
+    a widget's saved data, or a copy of a file with a service's address in it."""
+    try:
+        # Bytes, so a file's line endings stay as they are
+        text = source.read_bytes().decode("utf-8")
+    except UnicodeDecodeError:
+        shutil.copyfile(source, target)
+        return
+    target.write_text(with_ports(text, ports), encoding="utf-8", newline="")
+
+
 # Cases that run side by side would share their fake servers' ports: each run takes free ones
 ports = {spec["port"]: free_port() for spec in case.get("serve", [])}
 case = with_ports(case, ports)
+if "settings" in case:
+    case["settings"] = with_port_numbers(case["settings"], ports)
 for spec in case.get("serve", []):
     spec["port"] = ports.get(spec["port"], spec["port"])
 
@@ -276,11 +303,11 @@ def main_file(folder: Path, addon_id: str) -> Path:
 folders = {addon_id: install(addon_id, (base / path).resolve()) for addon_id, path in case["addons"].items()}
 for target, fake in case.get("replace", {}).items():
     addon_id, _, relative = target.partition("/")
-    shutil.copyfile(base / fake, folders[addon_id] / relative)
+    copy_with_ports(base / fake, folders[addon_id] / relative)
 for target, source in case.get("files", {}).items():
     path = root / target
     path.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(base / source, path)
+    copy_with_ports(base / source, path)
 
 
 def snapshot(folder: Path) -> dict[str, tuple[int, int]]:
@@ -1583,7 +1610,9 @@ report["notes"] = notes
 report["findings"] = found
 report["situation"] = case.get("situation", "")
 report["conditions"] = {"theme": theme_id, "scheme": case.get("scheme", "dark"), "edge": edge,
-                        "scale": case.get("scale", 1), "revision": case_revision, "accent": case.get("accent", "#0078D4")}
+                        "scale": case.get("scale", 1), "revision": case_revision, "accent": case.get("accent", "#0078D4"),
+                        "screen": case.get("screen"), "bars": int(case.get("bars", 1)), "full": args.full,
+                        "on_screen": not offscreen, "baseline": bool(args.baseline)}
 (out / f"{name}.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
 
 for window in app.topLevelWindows():

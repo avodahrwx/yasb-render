@@ -45,8 +45,9 @@ Render one case:
 python plugins/uxlint/skills/yasb-uxlint/scripts/render.py --yasb <YASB> --case my-case.json --out out
 ```
 
-Run a folder of cases and write `out/report.html`, which lists each problem once, says what it means and how to
-fix it, and shows it marked on a close-up, and `out/report.md`, the same without pictures:
+Run a folder of cases and write `out/report.html`, which starts with what was tested, each addon's situations and the
+themes, modes, edges and scales they ran under, and the checks, then lists each problem once, says what it means and how
+to fix it, and shows it marked on a close-up, and `out/report.md`, the same without pictures:
 
 ```powershell
 python plugins/uxlint/skills/yasb-uxlint/scripts/run_cases.py --yasb <YASB> --cases cases --out out
