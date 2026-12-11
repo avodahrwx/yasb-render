@@ -38,8 +38,8 @@ def run_case(python: Path, yasb: Path, case: Path, out: Path, baseline: Path | N
         command += ["--baseline", str(baseline)]
     if full:
         command.append("--full")
-    if on_screen:
-        command.append("--on-screen")
+    if not on_screen:
+        command.append("--offscreen")
     run = subprocess.run(command, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=180)
     name = json.loads(case.read_text(encoding="utf-8"))["name"]
     report = out / f"{name}.json"
@@ -95,6 +95,14 @@ def run_all(yasb: Path, cases: list[Path], out: Path, title: str = "YASB render 
     if save_baseline:
         save_baseline.mkdir(parents=True, exist_ok=True)
     python = python_for(yasb)
+    if screen != "all":
+        # Qt's offscreen platform has no dark mode: a dark case would render light and pass for one it isn't
+        dark = [case for case in cases
+                if json.loads(case.read_text(encoding="utf-8")).get("scheme", "dark") == "dark"]
+        if dark:
+            print(f"Left out {len(dark)} dark case{'s' if len(dark) != 1 else ''}: offscreen rendering has no dark "
+                  "mode, so they render only on the screen.\n", flush=True)
+            cases = [case for case in cases if case not in dark]
     on_screen = screen_cases(cases, screen)
     see_through: dict[str, list[dict]] = {}
     if on_screen and screen != "all":
@@ -294,18 +302,17 @@ def main() -> int:
     parser.add_argument("--title", default="YASB render report", help="the report's title")
     parser.add_argument("--full", action="store_true",
                         help="also click each widget again, remove it and so on, after its pictures; for releases")
-    where = parser.add_mutually_exclusive_group()
-    where.add_argument("--on-screen", action="store_true",
-                       help="render every case on the screen, as before offscreen was the default")
-    where.add_argument("--no-screen", action="store_true",
-                       help="render offscreen only, without the see-through check, so the screen is never used")
+    # Every case renders on the screen: Qt's offscreen platform has no dark mode, so a dark case there renders light
+    parser.add_argument("--offscreen", action="store_true",
+                        help="render in memory, so the screen is never used: light cases only, without the see-through "
+                             "check, as Qt's offscreen platform has no dark mode")
     parser.add_argument("--jobs", type=int, default=0,
-                        help="how many cases render offscreen at once; by default one for every four processors, "
-                             "up to 6")
+                        help="with --offscreen, how many cases render at once; by default one for every four "
+                             "processors, up to 6")
     parser.add_argument("--yes", action="store_true", help="start without asking; the user has already agreed")
     args = parser.parse_args()
     cases = sorted(Path(args.cases).resolve().glob("*.json"))
-    screen = "all" if args.on_screen else "none" if args.no_screen else "see-through"
+    screen = "none" if args.offscreen else "all"
     # Run in a terminal, ask first when windows will open over whatever the user is doing
     showing = len(screen_cases(cases, screen))
     if showing and not args.yes and sys.stdin.isatty():

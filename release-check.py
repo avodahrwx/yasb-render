@@ -6,8 +6,7 @@ The addon repositories sit next to this one: yasb-addons-prefs, yasb-addons-disp
 yasb-addons-tasks, and catelier for the Purrlescence theme. Each addon's variants, its requirements and states, run
 under both themes and both color schemes, on a top bar at 100% and loaded under ?revision=1. Each addon's first
 variant then runs on the bottom, left and right edges, at 150% and 200%, and at revision 0. Every case also runs
-the slower checks of run_cases.py --full, so a run takes about an hour: some 40 minutes on the screen,
-then the rest offscreen, five cases at a time (--jobs).
+the slower checks of run_cases.py --full, so a run takes about 40 minutes, all on the screen.
 
 --every-combination runs every variant under every theme, scheme, edge, scale and revision instead: about 2,500
 cases, which take a day or more. It's there for completeness, not for releases.
@@ -16,9 +15,9 @@ Each run goes in out/runs/<date and time>, and out/latest.html opens its report.
 a changed picture keep their pictures. --save-baseline 2026-12-10 also keeps every picture in out/baselines/2026-12-10,
 and later runs compare with the newest baseline, or the one --baseline names. It exits 1 when any case failed.
 
-Cases render offscreen, so the PC stays usable, after one batch on the screen for the see-through check: one case of
-each look, which takes over the keyboard and mouse until it says they're free again. --on-screen renders everything on
-the screen, and --no-screen nothing. Fake scripts stand in for drives.ps1 and displays.ps1, and fake servers for
+Cases render on the screen, which takes over the keyboard and mouse until it says they're free again. Qt's offscreen
+platform has no dark mode, so --offscreen, which leaves the PC usable, renders the light cases only, five at a time
+(--jobs), without the see-through check. Fake scripts stand in for drives.ps1 and displays.ps1, and fake servers for
 LibreHardwareMonitor and the task services, so nothing on the PC changes.
 """
 
@@ -352,13 +351,12 @@ def main() -> int:
     parser.add_argument("--baseline", help="the baseline to compare with, such as 2026-12-10; the newest when left out")
     parser.add_argument("--save-baseline", metavar="NAME", help="keep every picture of this run as a baseline")
     parser.add_argument("--keep-all", action="store_true", help="keep the pictures of cases with nothing flagged")
+    parser.add_argument("--offscreen", action="store_true",
+                        help="render in memory, so the screen is never used: light cases only, without the "
+                             "see-through check, as Qt's offscreen platform has no dark mode")
     parser.add_argument("--jobs", type=int, default=0,
-                        help="how many cases render offscreen at once; by default one for every four processors, "
-                             "up to 6")
-    where = parser.add_mutually_exclusive_group()
-    where.add_argument("--on-screen", action="store_true", help="render every case on the screen")
-    where.add_argument("--no-screen", action="store_true",
-                       help="render offscreen only, without the see-through check, so the screen is never used")
+                        help="with --offscreen, how many cases render at once; by default one for every four "
+                             "processors, up to 6")
     args = parser.parse_args()
     out = Path(args.out).resolve()
     run = out / "runs" / datetime.datetime.now().strftime("%Y-%m-%d-%H%M%S")
@@ -388,7 +386,7 @@ def main() -> int:
     failed = run_all(Path(args.yasb).resolve(), cases, run, "Release check", baseline=baseline,
                      save_baseline=baselines / args.save_baseline if args.save_baseline else None,
                      keep_all=args.keep_all, full=True,
-                     screen="all" if args.on_screen else "none" if args.no_screen else "see-through",
+                     screen="none" if args.offscreen else "all",
                      jobs=args.jobs)
     # out/latest.html opens the newest run's report
     (out / "latest.html").write_text(

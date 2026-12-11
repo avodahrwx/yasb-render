@@ -43,19 +43,20 @@ baseline. Later runs with `--baseline <folder>` flag each picture that changed, 
 changed pixels in magenta beside it, so a change nobody meant to make shows up even when every check passes. A
 picture that shows the date or time changes every day; expect those.
 
-Cases render offscreen, so nothing shows and the user can keep working, except for one batch on the screen that
-comes first: one case of each look, for the see-through check, about 15 seconds a case. While it runs, the bar and
-popups are real windows, and a key pressed or a click made meanwhile can land in them and spoil a picture. Before
-every run:
+Cases render on the screen, about 15 seconds a case. While they run, the bar and popups are real windows, and a key
+pressed or a click made meanwhile can land in them and spoil a picture. Before every run:
 
-1. Tell the user how many cases will open on their screen first and about how long that takes, that they should keep
-   away from the keyboard and mouse until you say they're free, and that the rest then runs offscreen.
+1. Tell the user how many cases will open on their screen and about how long that takes, and that they should keep
+   away from the keyboard and mouse until you say they're free.
 2. Ask for an explicit OK and wait for it. Don't start on silence, and don't take an earlier OK as one for this run.
-   With `--no-screen` nothing shows, there's no see-through check, and no OK is needed.
 3. Once they agree, run with `--yes`, in the background, and watch its output. Run from a terminal without it,
    `run_cases.py` asks before it starts.
-4. When it prints "The screen part is done", tell the user at once that the keyboard and mouse are theirs again; it
-   also beeps, for a user who stepped away. When it finishes, give the results.
+4. When it prints "Finished rendering: the keyboard and mouse are yours again", tell the user at once; it also beeps,
+   for a user who stepped away. Then give the results.
+
+`--offscreen` renders in memory, so nothing shows and no OK is needed, but only the light cases: Qt's offscreen
+platform has no dark mode, so it leaves dark cases out, and it has no see-through check. Use it for a quick look while
+the user works, never as the check before a release.
 
 ## 1. Write the cases
 

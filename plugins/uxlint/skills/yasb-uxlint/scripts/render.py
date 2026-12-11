@@ -47,10 +47,11 @@ a real service with a fake token.
 It lays out a temporary config folder and %LOCALAPPDATA%, so nothing of the user's is read or written. It starts Qt as
 YASB does, with the FluentWinUI3 style, puts a stand-in bar at the screen edge and opens the popup.
 
-It renders offscreen, in memory on a screen of Qt's own the size of the main monitor, so nothing shows and the PC stays usable. Offscreen
-Qt draws with its software renderer, which blends see-through colors differently from the Direct3D that YASB uses, so
-the see-through check runs only with --on-screen: there the bar and the popup are real windows that show for a moment,
-at the case's scale whatever Windows' own display scaling is. A real BarBase needs YASB's Python side, so each widget's
+It renders on the screen: the bar and the popup are real windows that show for a moment, at the case's scale whatever
+Windows' own display scaling is. --offscreen renders in memory instead, on a screen of Qt's own the size of the main
+monitor, so nothing shows, but only light cases: Qt's offscreen platform has no theme, so it can't do dark mode. Its
+software renderer also blends see-through colors otherwise than the Direct3D that YASB uses, so there's no see-through
+check there. A real BarBase needs YASB's Python side, so each widget's
 `required property BarBase bar` becomes an Item with the theme and edge, in a row or column.
 
 The report, <name>.json in the out folder, lists the pictures, the QML warnings that name an addon's file, the popup's
@@ -78,9 +79,11 @@ parser.add_argument("--out", required=True, help="the folder for the pictures an
 parser.add_argument("--baseline", help="a folder of earlier pictures to compare with, such as a release's")
 parser.add_argument("--full", action="store_true",
                     help="after the pictures, also click the widget again and remove it, which takes longer")
-parser.add_argument("--on-screen", action="store_true",
-                    help="render in real windows on the screen, as the see-through check needs, instead of in memory")
+parser.add_argument("--offscreen", action="store_true",
+                    help="render in memory instead of on the screen: light cases only, as Qt's offscreen platform "
+                         "has no dark mode")
 args = parser.parse_args()
+args.on_screen = not args.offscreen
 
 case_file = Path(args.case).resolve()
 case = json.loads(case_file.read_text(encoding="utf-8"))
@@ -175,6 +178,10 @@ else:
     os.environ["QT_QPA_FONTDIR"] = str(Path(os.environ.get("SystemRoot", "C:\\Windows")) / "Fonts")
     os.environ["QT_SCALE_FACTOR"] = str(case.get("scale", 1))
 offscreen = not args.on_screen
+# Qt's offscreen platform has no theme: Application.styleHints.colorScheme stays Unknown whatever is asked, so YASB's
+# themes and the FluentWinUI3 style draw light. A dark case there would pass for one it isn't
+if offscreen and case.get("scheme", "dark") == "dark":
+    sys.exit(f"{case['name']}: a dark case can't render offscreen, which has no dark mode; render it on the screen")
 os.environ.update({key: str(value) for key, value in case.get("env", {}).items()})
 
 yasb = Path(args.yasb).resolve()
