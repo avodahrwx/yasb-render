@@ -223,9 +223,8 @@ def matrices(fixtures: Path) -> dict[str, dict]:
         "prefs": {
             "open": "avodahrwx.prefs", "wait": 3000,
             "variants": {
-                "no-supporting-addon": {"widgets": ["avodahrwx.drives", "avodahrwx.prefs"],
-                                        "replace": fake("avodahrwx.drives", drives_ok), "theme": "default",
-                                        "settings": lhm_off["settings"],
+                # Prefs alone on YASB's default theme, which offers no settings; Drives offers them now
+                "no-supporting-addon": {"widgets": ["avodahrwx.prefs"], "theme": "default",
                                         "expect": [{"widget": "avodahrwx.prefs", "eval": "entries.length",
                                                     "equals": 0}]},
                 "displays": {"widgets": ["avodahrwx.displays", "avodahrwx.prefs"],
