@@ -2,36 +2,36 @@
 
     python render.py --yasb <YASB checkout or install folder> --case <case.json> --out <folder> [--full]
 
---full also clicks the widget with its popup open and removes the widget after the pictures. CHECKS.md, at the top of
-the repository, lists every check.
+--full also clicks the widget with its popup open and removes the widget after the pictures. references/checks.md, in
+the skill's folder, lists every check.
 
 A case is a JSON file. Paths in it are relative to the case file. Every key but "name" and "addons" is optional:
 
     {
-      "name": "drives-no-lhm",                         names the pictures and the report
-      "situation": "Without LibreHardwareMonitor",     what the case shows, in plain words, for the report
-      "addons": {"john.drives": "../my-drives"},       addon id: its folder; a theme or layout by its manifest type
-      "widgets": ["john.drives"],                      the widgets on the bar, in order
+      "name": "weather-offline",                       names the pictures and the report
+      "situation": "The forecast service is down",     what the case shows, in plain words, for the report
+      "addons": {"john.weather": "../my-weather"},     addon id: its folder; a theme or layout by its manifest type
+      "widgets": ["john.weather"],                     the widgets on the bar, in order
       "theme": "default",                              "default" for YASB's own, or an installed theme's id
       "scheme": "dark",                                "dark" or "light"
       "accent": "#0078D4",                             Windows' accent color; Windows' default blue when left out
       "edge": "top",                                   "top", "bottom", "left" or "right"
       "scale": 1.0,                                    the display scale, such as 1.5
       "revision": 1,                                   load each file under ?revision=N, as YASB does after a change
-      "open": "john.drives",                           the widget whose popup to open
-      "settings": {"john.drives": {"lhmUrl": "..."}},  set on a widget's settings before it's completed
-      "replace": {"john.drives/drives.ps1": "fakes/drives.ps1"},  an addon's file swapped for a fake
+      "open": "john.weather",                          the widget whose popup to open
+      "settings": {"john.weather": {"apiUrl": "..."}}, set on a widget's settings before it's completed
+      "replace": {"john.weather/location.ps1": "fakes/location.ps1"},  an addon's file swapped for a fake
       "files": {"local/YASB/data/x/y.json": "fixtures/y.json"},   files written under the temporary root
       "env": {"TOKEN": "fake"},                        environment variables, as YASB's .env would set them
-      "serve": [{"port": 18085, "status": 200, "routes": {"/data.json": "fixtures/lhm.json"}}],
+      "serve": [{"port": 18085, "status": 200, "routes": {"/forecast.json": "fixtures/sunny.json"}}],
                                                        a fake server; each run gets a free port in its place, and
                                                        127.0.0.1:18085 and localhost:18085 change to match, in the
                                                        case's text and in the text files that files and replace copy,
                                                        as does a setting that is the number 18085 alone, so cases can
                                                        run side by side
       "wait": 4000,                                    milliseconds to wait after opening the popup
-      "actions": [{"widget": "john.prefs", "eval": "setValue(entries[0], true)"}],  run after opening, before pictures
-      "expect": [{"widget": "john.drives", "eval": "cards.children.length > 0", "equals": true}],
+      "actions": [{"widget": "john.weather", "eval": "showDay(1)"}],  QML run after opening, before the pictures
+      "expect": [{"widget": "john.weather", "eval": "days.count > 0", "equals": true}],  QML that should be true
       "allow": ["can't be read"],                      warnings the case expects, as regular expressions
       "theme-check": false,                            fail on contrast a see-through theme loses over a desktop
       "bars": 1,                                       2 adds a second bar with the same widgets, on the opposite edge

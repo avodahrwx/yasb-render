@@ -7,7 +7,7 @@ finding means, and where it happens.
 A case is flagged when it failed, has notes, or, with --baseline, its pictures changed from the baseline's. Only
 flagged cases keep their pictures; the report lists the others by name. --save-baseline copies every picture of the
 run to a folder, to compare later runs with, such as at a release. Cases are grouped in the report by the part of
-their name before the first "-", such as "drives" for "drives-no-lhm-light". The exit code is 1 when any case failed.
+their name before the first "-", such as "weather" for "weather-offline-light". The exit code is 1 when any case failed.
 """
 
 import argparse

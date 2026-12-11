@@ -107,8 +107,8 @@ A case must never change the user's PC or reach a real service.
 
   ```json
   "replace": {
-    "john.drives/drives.ps1": "path/to/print-json.ps1",
-    "john.drives/fake-output.json": "fixtures/two-disks.json"
+    "john.weather/location.ps1": "path/to/print-json.ps1",
+    "john.weather/fake-output.json": "fixtures/london.json"
   }
   ```
 
@@ -121,7 +121,7 @@ A case must never change the user's PC or reach a real service.
 - **Data the addon keeps:** write it under the temporary root with `files`, such as
   `"local/YASB/data/john.weather/cache.json"`.
 - **A state reached by using the popup:** run QML with `actions` after it opens, in the widget's own scope, such as
-  `"setValue(entries[0], true)"`.
+  `"showDay(1)"`.
 
 Generate fixtures that hold times relative to now, such as a deadline, when the cases are written.
 
@@ -181,13 +181,13 @@ with `--full` before a release.
 
 When a check doesn't suit the addon, such as a mail widget that has to poll while closed to show unread mail on the
 bar, put a `uxlint.json` beside the cases with `"quiet": ["idle-cost"]`, which reports it as a note, or
-`"skip"`, or defaults such as `"idle-budget"`. Say in it why, and tell the user. [CHECKS.md](https://github.com/avodahrwx/yasb-uxlint/blob/main/CHECKS.md) lists every check and which ones need `--full`.
+`"skip"`, or defaults such as `"idle-budget"`. Say in it why, and tell the user. [references/checks.md](references/checks.md) lists every check, what makes it fail and which ones need `--full`.
 
 A tooltip counts when the item or a parent has `ToolTip.text`, or a child whose type name contains "tooltip". Add the addon's own checks with `expect`: a QML expression in the
 widget's scope and the value it should have:
 
 ```json
-"expect": [{ "widget": "john.drives", "eval": "cards.children.length > 0", "equals": true }]
+"expect": [{ "widget": "john.weather", "eval": "days.count > 0", "equals": true }]
 ```
 
 ## 4. Look at every picture

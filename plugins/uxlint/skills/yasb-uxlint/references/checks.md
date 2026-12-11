@@ -9,7 +9,7 @@ without the see-through check, as its renderer blends see-through backgrounds ot
 Most checks run in every run. A few take about 15 seconds more per case, because they do things to the widget after
 its pictures are taken, so they run only with `--full`. Run without it while you work, and with it before a release.
 
-The specs behind these checks are in [docs/specs](docs/specs).
+The specs behind these checks are in the yasb-uxlint repository's [docs/specs](https://github.com/avodahrwx/yasb-uxlint/tree/main/docs/specs).
 
 ## Basic function
 
@@ -66,7 +66,7 @@ reads an addon's files; these watch what the addon does when it runs.
 ## Things only a person can check
 
 Pictures can show things no check measures: a color that's wrong for the theme, spacing that doesn't match, a
-tooltip that only repeats what the bar shows. Step 4 of the [skill](plugins/uxlint/skills/yasb-uxlint/SKILL.md) lists
+tooltip that only repeats what the bar shows. Step 4 of the [skill](../SKILL.md) lists
 what to look for. A passing case keeps no pictures, so run with `--keep-all` when you look.
 
 ## Quieting or skipping checks

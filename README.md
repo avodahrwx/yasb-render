@@ -15,7 +15,7 @@ The release check is for my own addons: [Prefs](https://github.com/avodahrwx/yas
 [Displays](https://github.com/avodahrwx/yasb-addons-displays), [Drives](https://github.com/avodahrwx/yasb-addons-drives)
 and [Tasks](https://github.com/avodahrwx/yasb-addons-tasks). I run it before every release.
 
-[CHECKS.md](CHECKS.md) lists every check, what makes it fail, and which ones need `--full`.
+[The list of checks](plugins/uxlint/skills/yasb-uxlint/references/checks.md), part of the skill, lists every check, what makes it fail, and which ones need `--full`.
 
 ## The yasb-uxlint skill
 
@@ -79,7 +79,7 @@ python release-check.py --yasb <YASB repository>
 ```
 
 Each addon's requirements and states run under both themes and both modes, then its first case on every bar edge, at
-150% and 200%, and on a fresh start. Every case also runs the checks that [CHECKS.md](CHECKS.md) marks `--full`, so a
+150% and 200%, and on a fresh start. Every case also runs the checks that [the list of checks](plugins/uxlint/skills/yasb-uxlint/references/checks.md) marks `--full`, so a
 run takes about 40 minutes, all on the screen. `--only
 drives,prefs` runs some of the addons.
 

@@ -1,7 +1,7 @@
 """Writes report.html and report.md from the case reports render.py wrote: what was found, what each finding means,
 and where it happens, for readers who don't write code as much as for those who do.
 
-    python report.py <folder of case reports> [--title "Release check"] [--baseline <folder>]
+    python report.py <folder of case reports> [--title "Weather widget"] [--baseline <folder>]
 
 run_cases.py calls it after a run. The report opens with a verdict, then each problem once, in plain words, with
 what it means, how to fix it, where it happens and a close-up with the spot marked, then every test on a line of its
@@ -324,7 +324,7 @@ def situation_of(case: dict) -> str:
 
 
 def conditions_words(cases: list[dict]) -> str:
-    """The situations a problem shows up in, such as "Purrlescence, light mode, top edge"."""
+    """The situations a problem shows up in, such as "Catppuccin, light mode, top edge"."""
     found = {key: sorted({str(case["conditions"][key]) for case in cases if key in case.get("conditions", {})})
              for key in ("theme", "scheme", "edge", "scale")}
     parts = []
@@ -341,7 +341,7 @@ def conditions_words(cases: list[dict]) -> str:
     return ", ".join(parts)
 
 
-CHECKS_URL = "https://github.com/avodahrwx/yasb-uxlint/blob/main/CHECKS.md"
+CHECKS_URL = "https://github.com/avodahrwx/yasb-uxlint/blob/main/plugins/uxlint/skills/yasb-uxlint/references/checks.md"
 # What each test is checked for, in the words of a check rather than of a problem
 EVERY_TEST = [
     ("The popup opens, in the right place", ["popup", "placement"]),
@@ -593,7 +593,7 @@ def write_html(out: Path, cases: list[dict], title: str, baseline: Path | None) 
         parts.append("<div><h4>Where a test calls for it</h4><ul>"
                      + "".join(f"<li>{e(name)}</li>" for name in ran["some"]) + "</ul></div>")
     parts.append(f"</div><p class='small'>What each check looks for, and the standard behind it, is in "
-                 f"<a href='{CHECKS_URL}'>CHECKS.md</a>."
+                 f"<a href='{CHECKS_URL}'>the list of checks</a>."
                  + ("" if ran["full"] or ran["full_some"] else " The slower checks, such as removing and reloading "
                     "the widget, run with --full, which this run left out.") + "</p>")
     # By addon
@@ -695,7 +695,7 @@ def write_markdown(out: Path, cases: list[dict], title: str) -> Path:
         lines.append(f"With --full, in {ran['full_count'][0]}: " + "; ".join(ran["full_some"]) + ".")
     if ran["some"]:
         lines.append("Where a test calls for it: " + "; ".join(ran["some"]) + ".")
-    lines += [f"See [CHECKS.md]({CHECKS_URL}) for what each looks for.", ""]
+    lines += [f"See [the list of checks]({CHECKS_URL}) for what each looks for.", ""]
     for kind in [kind for kind in KINDS if found.get(kind)]:
         info = KINDS[kind]
         label = LEVELS[found[kind][0]["severity"]][0]
