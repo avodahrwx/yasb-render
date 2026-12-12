@@ -169,7 +169,12 @@ for spec in case.get("serve", []):
 
 # Named after the case, so a path the addon shows, such as a file it couldn't read, is the same in every run and a
 # baseline's picture still matches; a folder still in use, from a run of the same case at the same time, gets a new one
-root = Path(tempfile.gettempdir()) / "yasb-uxlint" / re.sub(r"[^\w.-]", "_", str(case["name"]))
+# Only letters, digits, _ and -, so the name can't climb out of the folder, such as ".."; the folder deleted first is
+# always one directly inside it
+roots = (Path(tempfile.gettempdir()) / "yasb-uxlint").resolve()
+root = roots / (re.sub(r"[^\w-]", "_", str(case["name"])) or "case")
+if root.parent != roots:
+    sys.exit(f"case name {case['name']!r} doesn't make a folder name")
 shutil.rmtree(root, ignore_errors=True)
 try:
     root.mkdir(parents=True)
