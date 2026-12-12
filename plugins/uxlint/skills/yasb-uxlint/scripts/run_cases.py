@@ -98,8 +98,23 @@ def run_all(yasb: Path, cases: list[Path], out: Path, title: str = "YASB render 
 
     jobs = jobs or min(6, max(1, (os.cpu_count() or 4) // 4))
     out.mkdir(parents=True, exist_ok=True)
+    # Pictures rendered offscreen differ from the screen's in their pixels, so a run compares only with a baseline
+    # rendered the same way, which a baseline notes in uxlint-baseline.json
+    how = "on the screen" if screen == "all" else "offscreen"
+    if baseline:
+        note = baseline / "uxlint-baseline.json"
+        saved_how = json.loads(note.read_text(encoding="utf-8")).get("rendered") if note.is_file() else None
+        if saved_how is None:
+            print(f"Warning: the baseline {baseline.name} doesn't say how it was rendered. If it wasn't {how}, as "
+                  "this run is, nearly every picture will show as changed.\n", flush=True)
+        elif saved_how != how:
+            print(f"The baseline {baseline.name} was rendered {saved_how}, and this run renders {how}: their pictures "
+                  "differ in every pixel the renderers draw differently, so nothing could be compared. Render this run "
+                  f"{saved_how}, or choose another baseline.", flush=True)
+            return 1
     if save_baseline:
         save_baseline.mkdir(parents=True, exist_ok=True)
+        (save_baseline / "uxlint-baseline.json").write_text(json.dumps({"rendered": how}) + "\n", encoding="utf-8")
     python = python_for(yasb)
     if screen != "all":
         # Qt's offscreen platform has no dark mode: a dark case would render light and pass for one it isn't
@@ -355,7 +370,7 @@ def main() -> int:
     failed = run_all(Path(args.yasb).resolve(), cases, out, args.title, baseline=baseline,
                      save_baseline=save_baseline, keep_all=args.keep_all, full=args.full, screen=screen,
                      jobs=args.jobs)
-    if args.runs:
+    if args.runs and (out / "report.html").is_file():
         # latest.html opens the newest run's report
         (runs / "latest.html").write_text(
             f"<!DOCTYPE html><meta http-equiv='refresh' content='0; url=runs/{out.name}/report.html'>\n",

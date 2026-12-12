@@ -41,10 +41,11 @@ python scripts/run_cases.py --yasb <YASB repository or install folder> --cases <
 
 `render.py` also saves `<picture>-marked.png`, with a numbered box round each finding, and a close-up of each box.
 Only cases with a failure, a note or a changed picture keep their pictures; the report lists the rest by name.
-`--keep-all` keeps every picture. Before a release, add `--save-baseline <folder>` to keep the whole run as a
-baseline. Later runs with `--baseline <folder>` flag each picture that changed, with the baseline's picture and the
-changed pixels in magenta beside it, so a change nobody meant to make shows up even when every check passes. A
-picture that shows the date or time changes every day; expect those.
+`--keep-all` keeps every picture. Before a release, add `--save-baseline <folder>` to keep the whole run as a baseline.
+Later runs with `--baseline <folder>` flag each picture that changed, with the baseline's picture and the changed pixels
+in magenta beside it, so a change nobody meant to make shows up even when every check passes. A picture that shows the
+date or time changes every day; expect those. Offscreen pictures differ from the screen's in their pixels, so a baseline
+notes how it was rendered, and a run rendered the other way won't compare with it.
 
 Keep the cases with the addon, in a `.uxlint-tests` folder in its repository, laid out like this, so the paths in the
 cases, which are relative to each case file, hold:
