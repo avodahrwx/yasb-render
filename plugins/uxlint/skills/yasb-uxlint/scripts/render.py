@@ -52,7 +52,8 @@ A case is a JSON file. Paths in it are relative to the case file. Every key but 
     }
 
 A uxlint.json beside the cases holds keys every case in that folder shares, "skip" and "quiet" among them:
-    {"quiet": ["idle-cost"], "idle-budget": {"requests": 2}}
+    {"quiet": ["idle-cost"], "idle-budget": {"requests": 2}, "notes": {"fixed-colors": "why they stay the same"}}
+"notes" is for people, and any case can have it too.
 
 Requests to anywhere but this PC (127.0.0.1, localhost) are turned away and fail the case, so an addon can't reach
 a real service with a fake token.
@@ -104,12 +105,13 @@ case_file = Path(args.case).resolve()
 case = json.loads(case_file.read_text(encoding="utf-8"))
 base = case_file.parent
 # uxlint.json beside the cases holds what every case there shares: kinds of finding to skip, kinds to report as
-# notes only, and defaults for any case key, such as "idle-budget". A case's own keys win
+# notes only, defaults for any case key, such as "idle-budget", and "notes", for people, which uxlint leaves alone.
+# A case's own keys win
 project_file = base / "uxlint.json"
 project = json.loads(project_file.read_text(encoding="utf-8")) if project_file.is_file() else {}
 skipped_kinds = set(project.get("skip", [])) | set(case.get("skip", []))
 quiet_kinds = set(project.get("quiet", [])) | set(case.get("quiet", []))
-case = {key: value for key, value in project.items() if key not in ("skip", "quiet")} | case
+case = {key: value for key, value in project.items() if key not in ("skip", "quiet", "notes")} | case
 out = Path(args.out).resolve()
 out.mkdir(parents=True, exist_ok=True)
 name = case["name"]
@@ -165,7 +167,14 @@ if "settings" in case:
 for spec in case.get("serve", []):
     spec["port"] = ports.get(spec["port"], spec["port"])
 
-root = Path(tempfile.mkdtemp(prefix="yasb-uxlint-"))
+# Named after the case, so a path the addon shows, such as a file it couldn't read, is the same in every run and a
+# baseline's picture still matches; a folder still in use, from a run of the same case at the same time, gets a new one
+root = Path(tempfile.gettempdir()) / "yasb-uxlint" / re.sub(r"[^\w.-]", "_", str(case["name"]))
+shutil.rmtree(root, ignore_errors=True)
+try:
+    root.mkdir(parents=True)
+except FileExistsError:
+    root = Path(tempfile.mkdtemp(prefix="yasb-uxlint-"))
 config = root / "config"
 local = root / "local"
 config.mkdir()

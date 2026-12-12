@@ -56,7 +56,7 @@ cases, which are relative to each case file, hold:
   cases/            one JSON file per case; run_cases.py reads only the top level, and a uxlint.json there holds
                     what every case shares
   fixtures/         the files the cases name, as "../fixtures/<file>", and copies of addon files swapped in
-  check/            one light case of each situation, for the offscreen check below
+  check/            one light case of each situation, for the offscreen check below, which writes to out/check
   out/              the runs, with --runs
   print-json.ps1    a copy of assets/print-json.ps1, only when a case fakes one of the addon's scripts
 ```
@@ -67,8 +67,9 @@ the addon. Leave `cases/`, `fixtures/`, `check/` and `out/` out of git. Run with
 baseline, `--save-baseline <version>` keeps one there, and `latest.html` opens the newest report. `--keep-all` also
 keeps a close-up of each finding, so a run with it can hold hundreds of pictures.
 
-Cases render on the screen, about 15 seconds a case, or about 40 with `--full`. While they run, the bar and popups are
-real windows, and a key pressed or a click made meanwhile can land in them and spoil a picture. Before every run:
+Cases render on the screen, about 15 seconds a case, or about 40 with `--full`. A case that takes over 3 minutes, or 6
+with `--full`, is stopped and fails, and the run goes on. While they run, the bar and popups are real windows, and a key
+pressed or a click made meanwhile can land in them and spoil a picture. Before every run:
 
 1. Tell the user how many cases will open on their screen and about how long that takes, and that they should keep
    away from the keyboard and mouse until you say they're free.
@@ -82,13 +83,14 @@ real windows, and a key pressed or a click made meanwhile can land in them and s
 platform has no dark mode, so it leaves dark cases out, and it has no see-through check. Use it for a quick look while
 the user works, never as the check before a release.
 
-Before the run on the screen, copy one light case of each situation into `check/`, run it with `run_cases.py --offscreen
---keep-all`, and look at each popup picture. That's the check; running every light case offscreen as well is up to you.
-A fake that didn't take, such as a server the addon never reached, often shows as an error state ("couldn't be read",
-"N/A", "Can't reach…") in a case that still passes. Fix the case until each picture shows the situation it names, then
-ask for the run on the screen. What offscreen can't show waits for that run: every dark case, the see-through check, and
-parts the FluentWinUI3 style draws from images, such as a ComboBox's open list, which offscreen draws dark even in a
-light case; don't report contrast on those from an offscreen picture.
+Before the run on the screen, copy one light case of each situation into `check/`, run it with `run_cases.py --cases
+.uxlint-tests/check --out .uxlint-tests/out/check --offscreen --keep-all`, not `--runs`, so it stays out of the release
+runs, and look at each popup picture. That's the check; running every light case offscreen as well is up to you. A fake
+that didn't take, such as a server the addon never reached, often shows as an error state ("couldn't be read", "N/A",
+"Can't reach…") in a case that still passes. Fix the case until each picture shows the situation it names, then ask for
+the run on the screen. What offscreen can't show waits for that run: every dark case, the see-through check, and parts
+the FluentWinUI3 style draws from images, such as a ComboBox's open list, which offscreen draws dark even in a light
+case; don't report contrast on those from an offscreen picture.
 
 ## 1. Write the cases
 
@@ -130,9 +132,10 @@ Cover each of these, and every combination that could interact:
 
 Name each case `<addon>-<situation>-<theme>-<mode>-<edge>-<scale>-r<revision>`, such as
 `weather-offline-nord-light-left-150-r1`: the report groups cases by the part before the first `-`, so start with the
-addon's short name. Give each a `situation` in plain words, which the report shows: "The forecast service is down",
-not the conditions, which it adds itself. `scheme` is dark when left out. A theme's folder can sit anywhere: give its
-path, relative or absolute, in `addons`.
+addon's short name. Add `-small` for a case with `screen` and `-twobars` for one with `"bars": 2`. Give each a
+`situation` in plain words, which the report shows: "The forecast service is down", not the conditions, which it adds
+itself. `scheme` is dark when left out. A theme's folder can sit anywhere: give its path, relative or absolute, in
+`addons`.
 
 That comes to 20 to 40 cases for a widget: each situation under two themes and both modes, then the first situation
 on the other edges, at 150% and 200%, on a fresh start, on a small screen and on two bars, in YASB's default theme
@@ -147,10 +150,12 @@ A case must never change the user's PC or reach a real service. Read the addon f
 list what it touches: each `Process` command, `XMLHttpRequest` address, `FileStore` and `DataFolder` path,
 `Environment.value`, file path in its settings, and anything its scripts read, such as a program's sign-in under the
 home folder. Each is a requirement to fake, and its answers are states to cover. `Notifier.toast` and
-`Notifier.playSound` are kept from the user: the report lists them with each test, so a case can show that one
-was asked for. A `Hotkey` isn't registered, as the stand-in bar doesn't register hotkeys. `render.py` gives the case its
-own home, `%APPDATA%` and `%LOCALAPPDATA%`, so a path under them finds the case's files, never the user's; anything
-else, such as `C:\ProgramData` or the registry, needs a fake.
+`Notifier.playSound` are kept from the user: the report lists them with each test, so a case can show that one was asked
+for. A `Hotkey` isn't registered, as the stand-in bar doesn't register hotkeys. `render.py` gives the case its own home,
+`%APPDATA%` and `%LOCALAPPDATA%`, so a path under them finds the case's files, never the user's, however the addon
+builds it: `Environment.value("LOCALAPPDATA")`, `%LOCALAPPDATA%` in a setting, or the whole path that `FileStore.read`
+is given. Write those files with `files`, under `home/`, `home/AppData/Roaming/` or `local/`; anything else, such as
+`C:\ProgramData` or the registry, needs a fake.
 
 - **A script the addon runs,** such as a PowerShell file: swap it for
   [assets/print-json.ps1](assets/print-json.ps1) with `replace`, and put the output it should print next to it as
@@ -189,7 +194,10 @@ else, such as `C:\ProgramData` or the registry, needs a fake.
   `"status"` answers that path otherwise than the rest, such as 429 for one call only. The server's text answers
   get its address moved to its port, so links inside them, such as images, reach it too.
 
-Generate fixtures that hold times relative to now, such as a deadline, when the cases are written.
+Generate fixtures that hold times relative to now, such as a deadline, when the cases are written, and keep them hours
+from now, or days: a run on the screen with `--full` takes about 40 seconds a case, so "in 10 minutes" in the first case
+is "now" twenty cases later, and the same text then differs from case to case and from the baseline. Only a case meant
+to show something about to happen, such as a reminder, needs a time minutes away; expect its picture to change.
 
 ## 3. Check what can be checked
 
@@ -284,7 +292,9 @@ Before you report a finding, make sure it's the addon's:
   it, such as an event's time, is the addon's to fix, and so is a state or accent color used as text, or text faded
   with `opacity`.
 - A set of colors the user picks from, such as categories or calendars, stays the same in every theme by design. Put
-  them in `fixed-colors` in `uxlint.json`, with a note saying why, so the theme comparison shows only real misses.
+  them in `fixed-colors` in `uxlint.json`, as hex colors, with the reason in its `notes`, such as `"notes":
+  {"fixed-colors": "the calendar colors the user picks"}`, so the theme comparison shows only real misses. Turn colors
+  the addon builds, such as with `Qt.hsla`, into hex with PyQt's `QColor`.
 - A failing `expect` can mean the case is out of date, such as one that expects no settings after another addon
   started offering them. Check the case against what the addon does now before calling it a bug.
 
