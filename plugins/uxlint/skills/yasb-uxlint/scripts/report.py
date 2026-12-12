@@ -183,10 +183,13 @@ KINDS: dict[str, dict[str, str]] = {
                "popup, and offer a hotkey setting.",
     },
     "data-in-addon": {
-        "title": "Files written into the addon's own folder",
-        "means": "The addon created or changed a file in the folder it's installed in.",
-        "affects": "Everyone who updates the addon: an update replaces that folder, and the file is lost.",
-        "fix": "Keep data in %LOCALAPPDATA%\\YASB or the config folder, with FileStore.",
+        "title": "Files written outside the addon's DataFolder",
+        "means": "The addon created or changed a file in the folder it's installed in, or in %LOCALAPPDATA%\\YASB "
+                 "outside its DataFolder.",
+        "affects": "Everyone who updates the addon: an update replaces its folder, and the file is lost. A path of "
+                   "its own in %LOCALAPPDATA%\\YASB can clash with another addon, and yasb-addons rejects it.",
+        "fix": "Keep data in the addon's DataFolder (import Yasb.Common), with FileStore: "
+               "FileStore.write(dataFolder.file(\"state.json\"), text).",
     },
     "reopen": {
         "title": "Clicking the widget doesn't close its popup",
@@ -358,7 +361,7 @@ EVERY_TEST = [
     ("A keyboard way to open the popup", ["keyboard-open"]),
     ("No requests out to the internet", ["network"]),
     ("No warnings in YASB's log", ["qml-warning"]),
-    ("No files written into the addon's own folder", ["data-in-addon"]),
+    ("No files written outside the addon's DataFolder", ["data-in-addon"]),
 ]
 WITH_FULL = [
     ("Clicking the widget again closes its popup", ["reopen"]),

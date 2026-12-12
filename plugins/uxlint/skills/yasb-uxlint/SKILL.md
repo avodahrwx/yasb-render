@@ -242,8 +242,8 @@ the space, or show a placeholder the size of what's coming. Across a pair of cas
 fails each color the addon's own items show the same in both, as it doesn't come from the theme; put a color that
 must stay, such as a logo's, in `"fixed-colors"`.
 
-It fails when the addon creates or changes a file in its own folder, which an update replaces: keep data with
-FileStore in `%LOCALAPPDATA%\YASB` or the config folder. With `"bars": 2` it adds a second bar with the same widgets,
+It fails when the addon creates or changes a file in its own folder, which an update replaces, or in
+`%LOCALAPPDATA%\YASB` outside its DataFolder: keep data with FileStore in `dataFolder.file(...)`. With `"bars": 2` it adds a second bar with the same widgets,
 and fails when each bar's copy of the widget runs the same helper: run it once, in a `pragma Singleton`.
 
 With `--full`, which takes two to three times as long, it also clicks the widget with its popup open, which must close

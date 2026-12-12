@@ -354,8 +354,11 @@ def snapshot(folder: Path) -> dict[str, tuple[int, int]]:
             for file in folder.rglob("*") if file.is_file()}
 
 
-# The addons' folders as installed, to find files the addons write into them
+# The addons' folders as installed, to find files the addons write into them, and %LOCALAPPDATA%\YASB, where an
+# addon may write only in its DataFolder, data\<id>
 installed = {addon_id: snapshot(folder) for addon_id, folder in folders.items()}
+yasb_local = local / "YASB"
+yasb_local_before = snapshot(yasb_local) if yasb_local.is_dir() else {}
 
 
 class Fake(http.server.BaseHTTPRequestHandler):
@@ -1729,6 +1732,17 @@ for addon_id, folder in folders.items():
             change = "deleted" if relative not in now else "created" if relative not in installed[addon_id] else "changed"
             finding("data-in-addon", f"{addon_id} {change} {relative} in its own folder", addon=addon_id,
                     file=relative, change=change)
+# Files written in %LOCALAPPDATA%\YASB outside every addon's DataFolder, which another addon can use too
+yasb_local_now = snapshot(yasb_local) if yasb_local.is_dir() else {}
+for relative in sorted(set(yasb_local_now) | set(yasb_local_before)):
+    parts = relative.split("/")
+    if yasb_local_now.get(relative) == yasb_local_before.get(relative) or (
+            len(parts) > 2 and parts[0] == "data" and parts[1] in folders):
+        continue
+    change = ("deleted" if relative not in yasb_local_now else "created" if relative not in yasb_local_before
+              else "changed")
+    finding("data-in-addon", f"{change} %LOCALAPPDATA%\\YASB\\{relative.replace('/', chr(92))}, outside the addon's "
+            "DataFolder", file=relative, change=change)
 
 mark_pictures()
 report["failures"] = failures

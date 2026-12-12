@@ -51,7 +51,7 @@ reads an addon's files; these watch what the addon does when it runs.
 | --- | --- | --- | --- |
 | Theme colors | A text, fill or border has the same color in two cases that differ only in theme, so it ignores the theme. Windows' accent, colors the case sets and colors listed in `fixed-colors` are exempt | Failure | Every run, for cases that have a partner in another theme |
 | Two bars | With `"bars": 2`, each bar's copy of the widget runs the same helper, when one shared copy, in a singleton, would do. Requests aren't counted yet | Failure | Every run, for cases that set `bars` |
-| Data in the addon's folder | The addon writes a file into its own folder, which the next update replaces | Failure | Every run |
+| Data outside the DataFolder | The addon writes a file into its own folder, which the next update replaces, or into `%LOCALAPPDATA%\YASB` outside its DataFolder, which yasb-addons rejects | Failure | Every run |
 | Clicking the widget again | Clicking the widget while its popup is open doesn't close it, or opens a second popup | Failure | `--full` |
 | Removing the widget | A window is left on the screen, or a warning shows, after the widget is removed with its popup open, as YASB does on a reload. A window the widget doesn't own, such as one made with `createObject(null)` or kept in a shared singleton, is what usually stays | Failure | `--full` |
 | Work while closed | Over 10 seconds with the popup closed: helpers run more than once, requests go out more than once, a helper is set to repeat more often than every 30 seconds, or a timer repeats faster than every second. `idle-budget` changes those limits | Failure over the budget; the counts are always in the report | `--full` |
